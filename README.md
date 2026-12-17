@@ -610,6 +610,7 @@ admin/                        wp-admin screens
 assets/                       stylesheet and JavaScript (confirmations, galaxy map pan and zoom)
 maintenance/                  optional CLI scripts for a system cron
 tools/build-zip.php           builds an installable zip with PHP alone (not shipped in releases)
+.github/workflows/           CI: WordPress Plugin Check on every push and pull request
 docs/                         admin, database, page and Universe Forge reference, and
                               setup-bbs-on-wordpress.md, running a site as a BBS
 ```

@@ -1,0 +1,50 @@
+# Runs the official WordPress Plugin Check against the plugin on every push and pull request.
+#
+# Security notes:
+# - Triggers on `pull_request`, never `pull_request_target`, so code from a fork runs without
+#   secrets and with a read-only token.
+# - The token is limited to `contents: read`; Plugin Check reports results as annotations
+#   through workflow commands, which need no write scope.
+# - Every third-party action is pinned to a full commit SHA (the tag is in the comment).
+#   Bump both together when updating.
+name: Plugin Check
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plugin-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plugin-check:
+    name: WordPress Plugin Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Build the plugin exactly as it ships: `git archive` honours the export-ignore rules in
+      # .gitattributes, so .github/, tools/ and the git metadata are left out. The folder name
+      # becomes the slug Plugin Check uses, so it must match the text domain.
+      - name: Build plugin folder
+        run: |
+          set -euo pipefail
+          mkdir -p build/imperial-barons-online
+          git archive --format=tar HEAD | tar -x -C build/imperial-barons-online
+          ls -la build/imperial-barons-online
+
+      - name: Run Plugin Check
+        uses: WordPress/plugin-check-action@10857da14b6c2246d15402b3e69f777edcf8c12e # v1.1.9
+        with:
+          build-dir: ./build/imperial-barons-online
