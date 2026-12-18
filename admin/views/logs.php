@@ -1,7 +1,7 @@
 <?php
 if (!defined('ABSPATH')) exit;
 global $wpdb;
-$log = $wpdb->get_results('SELECT * FROM ' . IB_DB::t('admin_log') . ' ORDER BY id DESC LIMIT 200');
+$log = $wpdb->get_results($wpdb->prepare('SELECT * FROM %i ORDER BY id DESC LIMIT 200', IB_DB::t('admin_log')));
 $news = IB_Messages::news(100);
 ?>
 <h2>Admin audit log</h2>

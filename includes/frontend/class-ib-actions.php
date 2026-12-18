@@ -13,7 +13,7 @@ class IB_Actions {
         // Where to go afterwards for actions that keep the player on the same page: the page the
         // form was submitted from. wp_get_referer() is no help here, as it returns false when the
         // referring page is the same URL as the request, which these self-posting forms always are.
-        $return = isset($_POST['ib_return']) && is_scalar($_POST['ib_return']) ? wp_unslash((string) $_POST['ib_return']) : '';
+        $return = isset($_POST['ib_return']) && is_scalar($_POST['ib_return']) ? esc_url_raw(wp_unslash((string) $_POST['ib_return'])) : '';
         $redirect = $return
             ? wp_validate_redirect($return, IB_UI::url('dashboard'))
             : (wp_get_raw_referer() ?: IB_UI::url('dashboard'));
@@ -44,7 +44,11 @@ class IB_Actions {
             }
             if ($goto) $redirect = IB_UI::url($goto);
         } catch (IB_Game_Exception $e) {
-            $wpdb->query($e->commit ? 'COMMIT' : 'ROLLBACK');
+            if ($e->commit) {
+                $wpdb->query('COMMIT');
+            } else {
+                $wpdb->query('ROLLBACK');
+            }
             IB_UI::flash($e->type, $e->getMessage());
         } catch (Throwable $e) {
             // Anything unexpected: undo the action, keep the details out of the page, and log them.

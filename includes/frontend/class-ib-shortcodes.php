@@ -70,7 +70,7 @@ class IB_Shortcodes {
             // so visitors can see what the game is before they sign up.
             if (in_array($key, self::PUBLIC_PAGES, true)) {
                 include IB_PATH . 'includes/frontend/views/' . ($key === 'dashboard' ? '_welcome' : $key) . '.php';
-                echo IB_UI::footer_bar(null);
+                echo wp_kses(IB_UI::footer_bar(null), IB_Kses::allowed());
             } else {
                 echo '<div class="ib-panel"><p>Pilots must sign in to fly.</p><p><a class="ib-btn" href="' . esc_url(wp_login_url(get_permalink())) . '">Sign in</a>';
                 if (get_option('users_can_register')) echo ' <a class="ib-btn ib-btn-alt" href="' . esc_url(wp_registration_url()) . '">Create an account</a>';
@@ -85,17 +85,17 @@ class IB_Shortcodes {
         } else {
             $p = IB_Player::current();
             if ($p) {
-                echo IB_UI::status_bar($p);
-                echo IB_UI::turn_bar($p);
-                echo IB_UI::nav($key, $p);
+                echo wp_kses(IB_UI::status_bar($p), IB_Kses::allowed());
+                echo wp_kses(IB_UI::turn_bar($p), IB_Kses::allowed());
+                echo wp_kses(IB_UI::nav($key, $p), IB_Kses::allowed());
             }
-            echo IB_UI::render_flashes();
+            echo wp_kses(IB_UI::render_flashes(), IB_Kses::allowed());
             if (!$p && !in_array($key, self::PUBLIC_PAGES, true)) {
                 echo '<div class="ib-panel"><p>You need a pilot before you can fly.</p><p><a class="ib-btn" href="' . esc_url(IB_UI::url('dashboard')) . '">Create a pilot</a></p></div>';
             } else {
                 include IB_PATH . 'includes/frontend/views/' . $key . '.php';
             }
-            echo IB_UI::footer_bar($p);
+            echo wp_kses(IB_UI::footer_bar($p), IB_Kses::allowed());
         }
         echo '</div>';
         return ob_get_clean();

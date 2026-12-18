@@ -48,3 +48,7 @@ jobs:
         uses: WordPress/plugin-check-action@10857da14b6c2246d15402b3e69f777edcf8c12e # v1.1.9
         with:
           build-dir: ./build/imperial-barons-online
+          # The one file excluded, and only from Plugin Check's file checks: the shipped .htaccess
+          # is a deliberate hardening file (it stops Apache serving .git, the schema, docs and
+          # logs), which the hidden_files check would otherwise reject. It holds no PHP.
+          exclude-files: .htaccess

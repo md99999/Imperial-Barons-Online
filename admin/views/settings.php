@@ -67,7 +67,7 @@ $fields = [
     ],
 ];
 ?>
-<?php echo IB_Admin::form_open('save_settings'); ?>
+<?php echo wp_kses(IB_Admin::form_open('save_settings'), IB_Kses::allowed()); ?>
     <?php foreach ($fields as $section => $rows) : ?>
         <h2><?php echo esc_html($section); ?></h2>
         <table class="form-table" role="presentation">

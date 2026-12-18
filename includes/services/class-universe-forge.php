@@ -35,9 +35,24 @@ class IB_Universe_Forge {
         $o = wp_parse_args($opts, self::defaults());
         $n = max(self::MIN_SECTORS, min(self::MAX_SECTORS, (int) $o['sectors']));
         $fed = max(1, min((int) IB_Settings::get('core_sectors'), (int) ($n / 10)));
-        $seed = (int) $o['seed'] ?: mt_rand(1, 999999999);
-        mt_srand($seed);
-        if (function_exists('set_time_limit')) @set_time_limit(600);
+        $seed = (int) $o['seed'] ?: wp_rand(1, 999999999);
+        // A big universe can take minutes to forge. set_time_limit() may be disabled on the host,
+        // in which case the call is a no-op and PHP's own limit applies.
+        if (function_exists('set_time_limit')) set_time_limit(600); // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged -- admin-only forge run; see above.
+        IB_Random::seed($seed);
+        try {
+            $summary = $this->forge($o, $n, $fed, $seed);
+        } finally {
+            IB_Random::unseed();
+        }
+        // Outside the seeded run on purpose: the strongbox's hiding place is a secret, so it must
+        // never follow from the seed, which administrators can see and share.
+        IB_Ports::seed_strongbox();    // the Crown's seed goes in and the strongbox is hidden
+        return $summary;
+    }
+
+    /** The body of generate(), run with IB_Random seeded. */
+    private function forge(array $o, $n, $fed, $seed) {
         $started = microtime(true);
 
         self::wipe();
@@ -76,7 +91,6 @@ class IB_Universe_Forge {
         ];
         update_option('ib_universe', $summary, false);
         IB_Log::news('forge', sprintf('The Universe Forge has spoken! A new universe of %s sectors has been born. The Imperial Drydock lies in sector %d.', IB_Game::fmt($n), $drydock));
-        IB_Ports::seed_strongbox();    // the Crown's seed goes in and the strongbox is hidden
         IB_Log::admin('forge', sprintf('Universe generated: %d sectors, %d warps, %d ports, %d planets, %d fleets (seed %d).', $n, $warp_count, $ports, $planets, $fleets, $seed));
         return $summary;
     }
@@ -86,8 +100,8 @@ class IB_Universe_Forge {
         global $wpdb;
         foreach (IB_DB::TABLES as $table) {
             if ($table === 'admin_log') continue;
-            if ($wpdb->query('TRUNCATE TABLE ' . IB_DB::t($table)) === false) {
-                $wpdb->query('DELETE FROM ' . IB_DB::t($table));
+            if ($wpdb->query($wpdb->prepare('TRUNCATE TABLE %i', IB_DB::t($table))) === false) {
+                $wpdb->query($wpdb->prepare('DELETE FROM %i', IB_DB::t($table)));
             }
         }
         delete_option('ib_universe');
@@ -113,8 +127,8 @@ class IB_Universe_Forge {
             $c = $slot % $cols;
             $r = intdiv($slot, $cols);
             $points[] = [
-                'x' => round(($c + mt_rand(15, 85) / 100) * $cw, 1),
-                'y' => round(($r + mt_rand(15, 85) / 100) * $ch, 1),
+                'x' => round(($c + IB_Random::int(15, 85) / 100) * $cw, 1),
+                'y' => round(($r + IB_Random::int(15, 85) / 100) * $ch, 1),
                 'c' => $c, 'r' => $r,
             ];
         }
@@ -167,7 +181,7 @@ class IB_Universe_Forge {
     }
 
     private function weighted(array $weights) {
-        $roll = mt_rand(1, array_sum($weights));
+        $roll = IB_Random::int(1, array_sum($weights));
         foreach ($weights as $value => $w) {
             if (($roll -= $w) <= 0) return $value;
         }
@@ -231,7 +245,7 @@ class IB_Universe_Forge {
         $made = 0;
         foreach ($pairs as $pair) {
             if ($made >= $target) break;
-            if (mt_rand(0, 1)) $pair = [$pair[1], $pair[0]];
+            if (IB_Random::int(0, 1)) $pair = [$pair[1], $pair[0]];
             list($from, $to) = $pair; // remove from -> to, leaving only to -> from
             if (count($graph[$from]) < 2) continue;
             $before = $graph[$from];
@@ -264,12 +278,34 @@ class IB_Universe_Forge {
         return $nebula;
     }
 
+    /**
+     * Bulk insert, 500 rows per statement. The table and every column go in as %i identifiers and
+     * every value as a placeholder, all through one $wpdb->prepare(). $columns and $placeholders are
+     * literals from this class; they are still checked against strict patterns so that nothing but
+     * plain column names and %d/%f/%s placeholders can ever reach the SQL.
+     */
     private function insert_rows($table, $columns, $placeholders, $rows) {
         global $wpdb;
+        $cols = array_map('trim', explode(',', $columns));
+        $marks = array_map('trim', explode(',', $placeholders));
+        foreach ($cols as $c) {
+            if (!preg_match('/^[a-z_]+$/', $c)) throw new InvalidArgumentException('Bad column name for insert_rows().');
+        }
+        foreach ($marks as $m) {
+            if (!in_array($m, ['%d', '%f', '%s'], true)) throw new InvalidArgumentException('Bad placeholder for insert_rows().');
+        }
+        if (count($cols) !== count($marks)) throw new InvalidArgumentException('Column and placeholder counts differ in insert_rows().');
+        $row_sql = '(' . implode(', ', $marks) . ')';
         foreach (array_chunk($rows, 500) as $chunk) {
-            $values = [];
-            foreach ($chunk as $row) $values[] = $wpdb->prepare('(' . $placeholders . ')', $row);
-            $wpdb->query('INSERT INTO ' . IB_DB::t($table) . ' (' . $columns . ') VALUES ' . implode(',', $values));
+            $args = array_merge([IB_DB::t($table)], $cols);
+            foreach ($chunk as $row) {
+                if (count($row) !== count($marks)) throw new InvalidArgumentException('Row width differs from column count in insert_rows().');
+                $args = array_merge($args, array_values($row));
+            }
+            $sql = 'INSERT INTO %i (' . implode(', ', array_fill(0, count($cols), '%i')) . ') VALUES '
+                . implode(',', array_fill(0, count($chunk), $row_sql));
+            // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $sql holds only %i/%d/%f/%s placeholders, each validated above; every value is bound by prepare().
+            $wpdb->query($wpdb->prepare($sql, $args));
         }
     }
 
@@ -329,21 +365,21 @@ class IB_Universe_Forge {
         $this->specialist_ports = 0;
 
         foreach (array_keys($sectors) as $id) {
-            if ($id === 1 || $id === $drydock || mt_rand(1, 100) > $density) continue;
+            if ($id === 1 || $id === $drydock || IB_Random::int(1, 100) > $density) continue;
             $row = [$id, self::port_name(), $this->weighted($class_weights)];
             for ($i = 0; $i < 3; $i++) {
-                $max = mt_rand(100, 350) * 10;
-                $row[] = (int) ($max * mt_rand(50, 100) / 100);
+                $max = IB_Random::int(100, 350) * 10;
+                $row[] = (int) ($max * IB_Random::int(50, 100) / 100);
                 $row[] = $max;
             }
             // Roughly 13% of ports near Aurelia, rising to about a third far out.
             $hops = isset($dist[$id]) ? min(20, (int) $dist[$id]) : 10;
-            if ($specialists && mt_rand(1, 100) <= 12 + $hops) {
-                $spec_max = mt_rand(8, 40) * 10;
+            if ($specialists && IB_Random::int(1, 100) <= 12 + $hops) {
+                $spec_max = IB_Random::int(8, 40) * 10;
                 $row = array_merge($row, [
                     $specialists[array_rand($specialists)],
-                    mt_rand(0, 1) ? 'S' : 'B',
-                    (int) ($spec_max * mt_rand(40, 100) / 100),
+                    IB_Random::int(0, 1) ? 'S' : 'B',
+                    (int) ($spec_max * IB_Random::int(40, 100) / 100),
                     $spec_max,
                 ]);
                 $this->specialist_ports++;
@@ -371,7 +407,7 @@ class IB_Universe_Forge {
         $count = min(count($open), (int) round(count($open) * $density / 100));
         if ($count > 0) {
             foreach ((array) array_rand(array_flip($open), $count) as $sid) {
-                $rows[] = [$sid, self::planet_name(), IB_Planets::random_class(), 0, mt_rand(0, 200), mt_rand(0, 200), mt_rand(0, 200), 0, $now];
+                $rows[] = [$sid, self::planet_name(), IB_Planets::random_class(), 0, IB_Random::int(0, 200), IB_Random::int(0, 200), IB_Random::int(0, 200), 0, $now];
             }
         }
         $this->insert_rows('planets', 'sector_id, planet_name, planet_class, owner_player_id, ore, organics, equipment, fighters, created_at',
@@ -383,7 +419,7 @@ class IB_Universe_Forge {
     public static function validate() {
         global $wpdb;
         $out = [];
-        $sectors = array_map('intval', $wpdb->get_col('SELECT id FROM ' . IB_DB::t('sectors')));
+        $sectors = array_map('intval', $wpdb->get_col($wpdb->prepare('SELECT id FROM %i', IB_DB::t('sectors'))));
         $n = count($sectors);
         if (!$n) return [['error', 'No universe exists. Forge the universe.']];
         $out[] = ['ok', sprintf('%s sectors present.', IB_Game::fmt($n))];
@@ -406,15 +442,15 @@ class IB_Universe_Forge {
         $out[] = $fwd === $n ? ['ok', 'Every sector is reachable from Aurelia.'] : ['error', ($n - $fwd) . ' sectors cannot be reached from Aurelia.'];
         $out[] = $back === $n ? ['ok', 'Every sector can find its way back to Aurelia.'] : ['error', ($n - $back) . ' sectors are one-way traps with no route back to Aurelia.'];
 
-        $classes = $wpdb->get_results('SELECT port_class, COUNT(*) c FROM ' . IB_DB::t('ports') . ' GROUP BY port_class ORDER BY port_class');
+        $classes = $wpdb->get_results($wpdb->prepare('SELECT port_class, COUNT(*) c FROM %i GROUP BY port_class ORDER BY port_class', IB_DB::t('ports')));
         $parts = [];
         $has = [];
         foreach ($classes as $c) { $parts[] = IB_Ports::class_code($c->port_class) . ': ' . $c->c; $has[(int) $c->port_class] = true; }
         $out[] = ['ok', 'Ports by class - ' . implode(', ', $parts)];
         if (empty($has[IB_Ports::ARMORY])) $out[] = ['error', 'The Aurelian Armory (class 0) is missing.'];
         if (empty($has[IB_Ports::SHIPYARD])) $out[] = ['error', 'The Imperial Drydock (class 9) is missing.'];
-        if (!$wpdb->get_var('SELECT id FROM ' . IB_DB::t('planets') . " WHERE planet_class = 'C'")) $out[] = ['error', 'The Crown World Aurelia Prime is missing.'];
-        $orphans = (int) $wpdb->get_var('SELECT COUNT(*) FROM ' . IB_DB::t('players') . ' p LEFT JOIN ' . IB_DB::t('sectors') . ' s ON s.id = p.sector_id WHERE s.id IS NULL');
+        if (!$wpdb->get_var($wpdb->prepare('SELECT id FROM %i WHERE planet_class = \'C\'', IB_DB::t('planets')))) $out[] = ['error', 'The Crown World Aurelia Prime is missing.'];
+        $orphans = (int) $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM %i p LEFT JOIN %i s ON s.id = p.sector_id WHERE s.id IS NULL', IB_DB::t('players'), IB_DB::t('sectors')));
         if ($orphans) $out[] = ['error', "$orphans players are in sectors that do not exist."];
         return $out;
     }
@@ -426,11 +462,11 @@ class IB_Universe_Forge {
         return [
             'exported_at' => current_time('mysql'),
             'universe' => get_option('ib_universe'),
-            'sectors' => $wpdb->get_results('SELECT * FROM ' . IB_DB::t('sectors') . ' ORDER BY id', ARRAY_A),
+            'sectors' => $wpdb->get_results($wpdb->prepare('SELECT * FROM %i ORDER BY id', IB_DB::t('sectors')), ARRAY_A),
             'warps' => $warps,
-            'ports' => $wpdb->get_results('SELECT * FROM ' . IB_DB::t('ports') . ' ORDER BY sector_id', ARRAY_A),
-            'planets' => $wpdb->get_results('SELECT * FROM ' . IB_DB::t('planets') . ' ORDER BY sector_id', ARRAY_A),
-            'fleets' => $wpdb->get_results('SELECT * FROM ' . IB_DB::t('fleets') . ' ORDER BY sector_id', ARRAY_A),
+            'ports' => $wpdb->get_results($wpdb->prepare('SELECT * FROM %i ORDER BY sector_id', IB_DB::t('ports')), ARRAY_A),
+            'planets' => $wpdb->get_results($wpdb->prepare('SELECT * FROM %i ORDER BY sector_id', IB_DB::t('planets')), ARRAY_A),
+            'fleets' => $wpdb->get_results($wpdb->prepare('SELECT * FROM %i ORDER BY sector_id', IB_DB::t('fleets')), ARRAY_A),
         ];
     }
 }

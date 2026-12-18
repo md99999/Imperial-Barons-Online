@@ -23,13 +23,13 @@ class IB_Player {
 
     public static function by_user($user_id) {
         global $wpdb;
-        $row = $wpdb->get_row($wpdb->prepare('SELECT * FROM ' . IB_DB::t('players') . ' WHERE user_id = %d', $user_id));
+        $row = $wpdb->get_row($wpdb->prepare('SELECT * FROM %i WHERE user_id = %d', IB_DB::t('players'), $user_id));
         return $row ? self::apply_turn_reset($row) : null;
     }
 
     public static function get($id) {
         global $wpdb;
-        $row = $wpdb->get_row($wpdb->prepare('SELECT * FROM ' . IB_DB::t('players') . ' WHERE id = %d', $id));
+        $row = $wpdb->get_row($wpdb->prepare('SELECT * FROM %i WHERE id = %d', IB_DB::t('players'), $id));
         return $row ? self::apply_turn_reset($row) : null;
     }
 
@@ -42,7 +42,7 @@ class IB_Player {
 
     public static function name($id) {
         global $wpdb;
-        $name = $wpdb->get_var($wpdb->prepare('SELECT alias_name FROM ' . IB_DB::t('players') . ' WHERE id = %d', $id));
+        $name = $wpdb->get_var($wpdb->prepare('SELECT alias_name FROM %i WHERE id = %d', IB_DB::t('players'), $id));
         return $name ? $name : 'Unknown';
     }
 
@@ -53,9 +53,9 @@ class IB_Player {
             global $wpdb;
             $turns = (int) IB_Settings::get('turns_per_day');
             $wpdb->query($wpdb->prepare(
-                'UPDATE ' . IB_DB::t('players') . ' SET turns_remaining = %d, last_turn_reset = %s
+                'UPDATE %i SET turns_remaining = %d, last_turn_reset = %s
                  WHERE id = %d AND (last_turn_reset IS NULL OR last_turn_reset <> %s)',
-                $turns, $today, $p->id, $today
+                IB_DB::t('players'), $turns, $today, $p->id, $today
             ));
             $p->turns_remaining = $turns;
             $p->last_turn_reset = $today;
@@ -89,9 +89,9 @@ class IB_Player {
         $out['amount'] = $amount;
         if ($amount <= 0) return $out;
         $paid = $wpdb->query($wpdb->prepare(
-            'UPDATE ' . IB_DB::t('players') . ' SET credits = credits + %d, last_bounty = %s
+            'UPDATE %i SET credits = credits + %d, last_bounty = %s
              WHERE (last_bounty IS NULL OR last_bounty < %s) AND credits <= %d',
-            $amount, $day, $day, PHP_INT_MAX - $amount
+            IB_DB::t('players'), $amount, $day, $day, PHP_INT_MAX - $amount
         ));
         if ($paid === false) {
             // The database's own words go to the server's error log only, never to a page.
@@ -119,7 +119,7 @@ class IB_Player {
         if (IB_Names::length($alias) < 3 || IB_Names::length($alias) > 41) throw new IB_Game_Exception('Your alias must be 3 to 41 characters.');
         if (IB_Names::is_reserved($alias)) throw new IB_Game_Exception('That name belongs to the Imperium. Choose another alias.');
         if (IB_Names::length($ship_name) > 41) throw new IB_Game_Exception('Ship names can be up to 41 characters.');
-        if ($wpdb->get_var($wpdb->prepare('SELECT id FROM ' . IB_DB::t('players') . ' WHERE alias_name = %s', $alias))) {
+        if ($wpdb->get_var($wpdb->prepare('SELECT id FROM %i WHERE alias_name = %s', IB_DB::t('players'), $alias))) {
             throw new IB_Game_Exception('That alias is already taken.');
         }
         if ($ship_name === '') $ship_name = IB_Names::cut($alias . "'s Ship", 41);
@@ -139,8 +139,8 @@ class IB_Player {
         // The alias and user_id columns are UNIQUE, so a registration racing another one for the
         // same alias (or a second tab) fails here rather than creating a duplicate.
         if ($inserted === false && stripos((string) $wpdb->last_error, 'Duplicate') !== false) {
-            throw new IB_Game_Exception(stripos((string) $wpdb->last_error, 'user_id') !== false
-                ? 'You already have a pilot.' : 'That alias is already taken.');
+            throw new IB_Game_Exception(esc_html(stripos((string) $wpdb->last_error, 'user_id') !== false
+                ? 'You already have a pilot.' : 'That alias is already taken.'));
         }
         IB_DB::check($inserted, 'player create');
         $id = (int) $wpdb->insert_id;
@@ -163,11 +163,11 @@ class IB_Player {
         if ($n <= 0) return;
         global $wpdb;
         $ok = $wpdb->query($wpdb->prepare(
-            'UPDATE ' . IB_DB::t('players') . ' SET turns_remaining = turns_remaining - %d WHERE id = %d AND turns_remaining >= %d',
-            $n, $p->id, $n
+            'UPDATE %i SET turns_remaining = turns_remaining - %d WHERE id = %d AND turns_remaining >= %d',
+            IB_DB::t('players'), $n, $p->id, $n
         ));
         if (!$ok) {
-            throw new IB_Game_Exception(sprintf('You need %d turn(s) and have %d left. Turns reset daily.', $n, $p->turns_remaining));
+            throw new IB_Game_Exception(esc_html(sprintf('You need %d turn(s) and have %d left. Turns reset daily.', $n, $p->turns_remaining)));
         }
         $p->turns_remaining -= $n;
         if ($p->turns_remaining === 0) {
@@ -185,16 +185,16 @@ class IB_Player {
             throw new IB_Game_Exception('That price is not a number.');
         }
         if ((float) $amount > (float) PHP_INT_MAX) {
-            throw new IB_Game_Exception(sprintf('That costs more credits than exist; you have %s.', IB_Game::fmt($p->credits)));
+            throw new IB_Game_Exception(esc_html(sprintf('That costs more credits than exist; you have %s.', IB_Game::fmt($p->credits))));
         }
         $amount = (int) ceil((float) $amount);
         if ($amount <= 0) return;
         global $wpdb;
         $ok = $wpdb->query($wpdb->prepare(
-            'UPDATE ' . IB_DB::t('players') . ' SET credits = credits - %d WHERE id = %d AND credits >= %d',
-            $amount, $p->id, $amount
+            'UPDATE %i SET credits = credits - %d WHERE id = %d AND credits >= %d',
+            IB_DB::t('players'), $amount, $p->id, $amount
         ));
-        if (!$ok) throw new IB_Game_Exception(sprintf('That costs %s credits; you only have %s.', IB_Game::fmt($amount), IB_Game::fmt($p->credits)));
+        if (!$ok) throw new IB_Game_Exception(esc_html(sprintf('That costs %s credits; you only have %s.', IB_Game::fmt($amount), IB_Game::fmt($p->credits))));
         $p->credits -= $amount;
     }
 
@@ -209,33 +209,33 @@ class IB_Player {
     public static function add($p, array $deltas) {
         global $wpdb;
         $rank_before = isset($deltas['experience']) ? IB_Game::rank_title($p->experience) : null;
-        $sets = [];
+        $set = new IB_SQL();
         foreach ($deltas as $col => $delta) {
             if (!in_array($col, self::COUNTERS, true)) continue;
             $delta = (int) $delta;
             if ($col === 'alignment' || $delta >= 0) {
-                $sets[] = $wpdb->prepare("$col = $col + %d", $delta);
+                $set->add('%i = %i + %d', $col, $col, $delta);
                 $p->$col = (int) $p->$col + $delta;
             } else {
-                $sets[] = $wpdb->prepare("$col = GREATEST(0, $col + %d)", $delta);
+                $set->add('%i = GREATEST(0, %i + %d)', $col, $col, $delta);
                 $p->$col = max(0, (int) $p->$col + $delta);
             }
         }
-        if ($sets) {
-            IB_DB::check($wpdb->query('UPDATE ' . IB_DB::t('players') . ' SET ' . implode(', ', $sets) . $wpdb->prepare(' WHERE id = %d', $p->id)), 'player add');
+        if (!$set->is_empty()) {
+            $sql = (new IB_SQL())->add('UPDATE %i SET', IB_DB::t('players'))->append($set, ', ')->add('WHERE id = %d', (int) $p->id);
+            IB_DB::check($sql->query(), 'player add');
         }
         if ($rank_before !== null) self::announce_promotion($p, $rank_before);
     }
 
     /** SQL for "the holds this pilot uses", after optional changes to each cargo column. */
     private static function holds_used_sql(array $deltas) {
-        global $wpdb;
-        $parts = [];
+        $parts = new IB_SQL();
         foreach (array_keys(IB_Game::COMMODITIES) as $key) {
-            $parts[] = $wpdb->prepare("($key + %d)", (int) ($deltas[$key] ?? 0));
+            $parts->add('(%i + %d)', $key, (int) ($deltas[$key] ?? 0));
         }
-        $parts[] = $wpdb->prepare('CEIL((colonists + %d) / %d)', (int) ($deltas['colonists'] ?? 0), self::colonists_per_hold());
-        return '(' . implode(' + ', $parts) . ')';
+        $parts->add('CEIL((colonists + %d) / %d)', (int) ($deltas['colonists'] ?? 0), self::colonists_per_hold());
+        return (new IB_SQL())->add('(')->append($parts, ' + ')->add(')');
     }
 
     /**
@@ -253,45 +253,46 @@ class IB_Player {
      */
     public static function spend($p, array $costs, array $gains = [], array $opts = [], $message = null) {
         global $wpdb;
-        $sets = [];
-        $where = [$wpdb->prepare('id = %d', $p->id)];
+        $sets = new IB_SQL();
+        $where = (new IB_SQL())->add('id = %d', (int) $p->id);
         $deltas = [];
         foreach ($costs as $col => $n) {
-            if (!in_array($col, self::COUNTERS, true)) throw new LogicException("spend(): $col is not a counter");
+            if (!in_array($col, self::COUNTERS, true)) throw new LogicException('spend(): a cost column is not a counter');
             $n = (int) $n;
             if ($n < 0) throw new LogicException('spend(): a cost cannot be negative');
             if ($n === 0) continue;
             $deltas[$col] = ($deltas[$col] ?? 0) - $n;
-            $where[] = $wpdb->prepare("$col >= %d", $n);
+            $where->add('%i >= %d', $col, $n);
         }
         foreach ($gains as $col => $n) {
-            if (!in_array($col, self::COUNTERS, true)) throw new LogicException("spend(): $col is not a counter");
+            if (!in_array($col, self::COUNTERS, true)) throw new LogicException('spend(): a gain column is not a counter');
             $deltas[$col] = ($deltas[$col] ?? 0) + (int) $n;
         }
         foreach ($deltas as $col => $d) {
-            if ($d !== 0) $sets[] = $wpdb->prepare("$col = $col + %d", $d);
+            if ($d !== 0) $sets->add('%i = %i + %d', $col, $col, $d);
         }
-        if (!$sets) return;
+        if ($sets->is_empty()) return;
         $cargo = array_merge(array_keys(IB_Game::COMMODITIES), ['colonists']);
         foreach ($cargo as $col) {
             if (($deltas[$col] ?? 0) > 0) {
-                $where[] = $wpdb->prepare(self::holds_used_sql($deltas) . ' <= cargo_holds + %d', (int) ($deltas['cargo_holds'] ?? 0));
+                $where->append(self::holds_used_sql($deltas)->add('<= cargo_holds + %d', (int) ($deltas['cargo_holds'] ?? 0)), ' ');
                 break;
             }
         }
         foreach ((array) ($opts['max'] ?? []) as $col => $max) {
-            if (!in_array($col, self::COUNTERS, true)) throw new LogicException("spend(): $col is not a counter");
-            $where[] = $wpdb->prepare("$col + %d <= %d", (int) ($deltas[$col] ?? 0), (int) $max);
+            if (!in_array($col, self::COUNTERS, true)) throw new LogicException('spend(): a max column is not a counter');
+            $where->add('%i + %d <= %d', $col, (int) ($deltas[$col] ?? 0), (int) $max);
         }
         foreach ((array) ($opts['eq'] ?? []) as $col => $value) {
-            if (!in_array($col, self::COUNTERS, true)) throw new LogicException("spend(): $col is not a counter");
-            $where[] = $wpdb->prepare("$col = %d", (int) $value);
+            if (!in_array($col, self::COUNTERS, true)) throw new LogicException('spend(): an eq column is not a counter');
+            $where->add('%i = %d', $col, (int) $value);
         }
         $rank_before = isset($deltas['experience']) ? IB_Game::rank_title($p->experience) : null;
-        $ok = IB_DB::check($wpdb->query('UPDATE ' . IB_DB::t('players') . ' SET ' . implode(', ', $sets) . ' WHERE ' . implode(' AND ', $where)), 'player spend');
+        $sql = (new IB_SQL())->add('UPDATE %i SET', IB_DB::t('players'))->append($sets, ', ')->add('WHERE')->append($where, ' AND ');
+        $ok = IB_DB::check($sql->query(), 'player spend');
         if (!$ok) {
             self::refresh($p);
-            throw new IB_Game_Exception($message ?: 'Your ship\'s manifest changed while that order was going through. Check what you have and try again.');
+            throw new IB_Game_Exception(esc_html($message ?: 'Your ship\'s manifest changed while that order was going through. Check what you have and try again.'));
         }
         foreach ($deltas as $col => $d) $p->$col = (int) $p->$col + $d;
         if ($rank_before !== null) self::announce_promotion($p, $rank_before);
@@ -315,26 +316,27 @@ class IB_Player {
     public static function set_if_unchanged($p, array $set, array $expect, $cost = 0, $message = null) {
         global $wpdb;
         $allowed = array_merge(self::COUNTERS, ['ship_type']);
-        $sets = [];
-        $where = [$wpdb->prepare('id = %d', $p->id)];
+        $sets = new IB_SQL();
+        $where = (new IB_SQL())->add('id = %d', (int) $p->id);
         foreach ($set as $col => $value) {
-            if (!in_array($col, $allowed, true)) throw new LogicException("set_if_unchanged(): $col is not allowed");
-            $sets[] = is_int($value) ? $wpdb->prepare("$col = %d", $value) : $wpdb->prepare("$col = %s", (string) $value);
+            if (!in_array($col, $allowed, true)) throw new LogicException('set_if_unchanged(): a set column is not allowed');
+            if (is_int($value)) $sets->add('%i = %d', $col, $value); else $sets->add('%i = %s', $col, (string) $value);
         }
         foreach ($expect as $col => $value) {
-            if (!in_array($col, $allowed, true)) throw new LogicException("set_if_unchanged(): $col is not allowed");
-            $where[] = is_int($value) ? $wpdb->prepare("$col = %d", $value) : $wpdb->prepare("$col = %s", (string) $value);
+            if (!in_array($col, $allowed, true)) throw new LogicException('set_if_unchanged(): an expect column is not allowed');
+            if (is_int($value)) $where->add('%i = %d', $col, $value); else $where->add('%i = %s', $col, (string) $value);
         }
         $cost = (int) $cost;
         if ($cost > 0) {
             if (isset($set['credits'])) throw new LogicException('set_if_unchanged(): credits set and charged');
-            $sets[] = $wpdb->prepare('credits = credits - %d', $cost);
-            $where[] = $wpdb->prepare('credits >= %d', $cost);
+            $sets->add('credits = credits - %d', $cost);
+            $where->add('credits >= %d', $cost);
         }
-        $ok = IB_DB::check($wpdb->query('UPDATE ' . IB_DB::t('players') . ' SET ' . implode(', ', $sets) . ' WHERE ' . implode(' AND ', $where)), 'player set');
+        $sql = (new IB_SQL())->add('UPDATE %i SET', IB_DB::t('players'))->append($sets, ', ')->add('WHERE')->append($where, ' AND ');
+        $ok = IB_DB::check($sql->query(), 'player set');
         if (!$ok) {
             self::refresh($p);
-            throw new IB_Game_Exception($message ?: 'Your ship changed while that order was going through. Check what you have and try again.');
+            throw new IB_Game_Exception(esc_html($message ?: 'Your ship changed while that order was going through. Check what you have and try again.'));
         }
         foreach ($set as $col => $value) $p->$col = $value;
         if ($cost > 0) $p->credits = (int) $p->credits - $cost;
@@ -359,12 +361,12 @@ class IB_Player {
     public static function mark_visited($player_id, $sector_id) {
         global $wpdb;
         $t = IB_DB::t('explored');
-        $before = $wpdb->get_var($wpdb->prepare("SELECT visited FROM $t WHERE player_id = %d AND sector_id = %d", $player_id, $sector_id));
+        $before = $wpdb->get_var($wpdb->prepare('SELECT visited FROM %i WHERE player_id = %d AND sector_id = %d', IB_DB::t('explored'), $player_id, $sector_id));
         $now = current_time('mysql');
         $wpdb->query($wpdb->prepare(
-            "INSERT INTO $t (player_id, sector_id, visited, visited_at) VALUES (%d, %d, 1, %s)
-             ON DUPLICATE KEY UPDATE visited = 1, visited_at = COALESCE(visited_at, %s)",
-            $player_id, $sector_id, $now, $now
+            'INSERT INTO %i (player_id, sector_id, visited, visited_at) VALUES (%d, %d, 1, %s)
+             ON DUPLICATE KEY UPDATE visited = 1, visited_at = COALESCE(visited_at, %s)',
+            IB_DB::t('explored'), $player_id, $sector_id, $now, $now
         ));
         return $before === null || (int) $before === 0;
     }
@@ -378,9 +380,12 @@ class IB_Player {
         $sector_ids = array_unique(array_map('intval', $sector_ids));
         $added = 0;
         foreach (array_chunk($sector_ids, 500) as $chunk) {
-            $values = [];
-            foreach ($chunk as $sid) $values[] = $wpdb->prepare('(%d, %d, 0)', $player_id, $sid);
-            $added += (int) $wpdb->query('INSERT IGNORE INTO ' . IB_DB::t('explored') . ' (player_id, sector_id, visited) VALUES ' . implode(',', $values));
+            $args = [IB_DB::t('explored')];
+            foreach ($chunk as $sid) array_push($args, (int) $player_id, (int) $sid);
+            $added += (int) $wpdb->query($wpdb->prepare(
+                'INSERT IGNORE INTO %i (player_id, sector_id, visited) VALUES ' . implode(',', array_fill(0, count($chunk), '(%d, %d, 0)')),
+                $args
+            ));
         }
         return $added;
     }
@@ -389,7 +394,7 @@ class IB_Player {
     public static function visited_ids($player_id) {
         global $wpdb;
         return array_map('intval', $wpdb->get_col($wpdb->prepare(
-            'SELECT sector_id FROM ' . IB_DB::t('explored') . ' WHERE player_id = %d AND visited = 1', $player_id
+            'SELECT sector_id FROM %i WHERE player_id = %d AND visited = 1', IB_DB::t('explored'), $player_id
         )));
     }
 
@@ -397,7 +402,7 @@ class IB_Player {
     public static function charted_ids($player_id) {
         global $wpdb;
         return array_map('intval', $wpdb->get_col($wpdb->prepare(
-            'SELECT sector_id FROM ' . IB_DB::t('explored') . ' WHERE player_id = %d', $player_id
+            'SELECT sector_id FROM %i WHERE player_id = %d', IB_DB::t('explored'), $player_id
         )));
     }
 
@@ -414,7 +419,7 @@ class IB_Player {
     private static function report_exploration($p) {
         global $wpdb;
         $visited = (int) $wpdb->get_var($wpdb->prepare(
-            'SELECT COUNT(*) FROM ' . IB_DB::t('explored') . ' WHERE player_id = %d AND visited = 1', $p->id
+            'SELECT COUNT(*) FROM %i WHERE player_id = %d AND visited = 1', IB_DB::t('explored'), $p->id
         ));
         if ($visited > 0 && $visited % 50 === 0) {
             IB_Log::news('explore', sprintf('%s %s has now visited %s sectors of the galaxy.',
@@ -425,7 +430,7 @@ class IB_Player {
     public static function warps_from($sector_id) {
         global $wpdb;
         return array_map('intval', $wpdb->get_col($wpdb->prepare(
-            'SELECT to_sector FROM ' . IB_DB::t('warps') . ' WHERE from_sector = %d ORDER BY to_sector', $sector_id
+            'SELECT to_sector FROM %i WHERE from_sector = %d ORDER BY to_sector', IB_DB::t('warps'), $sector_id
         )));
     }
 
@@ -437,7 +442,7 @@ class IB_Player {
     public static function move($p, $to) {
         $to = (int) $to;
         if (!in_array($to, self::warps_from($p->sector_id), true)) {
-            throw new IB_Game_Exception(sprintf('There is no warp lane from sector %d to sector %d.', $p->sector_id, $to));
+            throw new IB_Game_Exception(esc_html(sprintf('There is no warp lane from sector %d to sector %d.', $p->sector_id, $to)));
         }
         self::spend_turns($p, (int) IB_Settings::get('move_turn_cost'));
         self::update($p, ['sector_id' => $to, 'prev_sector_id' => $p->sector_id, 'docked_port_id' => 0, 'landed_planet_id' => 0]);
@@ -461,7 +466,7 @@ class IB_Player {
     public static function autopilot($p, $target) {
         $target = (int) $target;
         $path = IB_Pathfinder::shortestPath(null, (int) $p->sector_id, $target);
-        if (!$path) throw new IB_Game_Exception(sprintf('No known course to sector %d.', $target));
+        if (!$path) throw new IB_Game_Exception(esc_html(sprintf('No known course to sector %d.', $target)));
         if (count($path) === 1) throw new IB_Game_Exception('You are already there.');
         $cost = (int) IB_Settings::get('move_turn_cost');
         $msgs = [];
@@ -579,17 +584,16 @@ class IB_Player {
 
     public static function net_worth($p) {
         global $wpdb;
-        $planets = $wpdb->get_row($wpdb->prepare(self::planet_worth_sql() . ' WHERE owner_player_id = %d', $p->id));
+        $planets = $wpdb->get_row($wpdb->prepare(
+            // One aggregate row of everything on this pilot's worlds; all_with_worth() has the same columns.
+            'SELECT owner_player_id, COALESCE(SUM(bastion_vault),0) cr, COALESCE(SUM(fighters),0) f, COALESCE(SUM(colonists),0) col,
+                    COALESCE(SUM(ore),0) o, COALESCE(SUM(organics),0) g, COALESCE(SUM(equipment),0) e,
+                    COALESCE(SUM(vending_machines),0) vm, COALESCE(SUM(vending_fund),0) vf
+             FROM %i WHERE owner_player_id = %d', IB_DB::t('planets'), $p->id
+        ));
         return self::worth_of($p, $planets, IB_Settings::all());
     }
 
-    /** One aggregate row per owner (or one row, filtered by the caller) of everything on their worlds. */
-    private static function planet_worth_sql() {
-        return 'SELECT owner_player_id, COALESCE(SUM(bastion_vault),0) cr, COALESCE(SUM(fighters),0) f, COALESCE(SUM(colonists),0) col,
-                    COALESCE(SUM(ore),0) o, COALESCE(SUM(organics),0) g, COALESCE(SUM(equipment),0) e,
-                    COALESCE(SUM(vending_machines),0) vm, COALESCE(SUM(vending_fund),0) vf
-             FROM ' . IB_DB::t('planets');
-    }
 
     /** Net worth from a pilot row and the aggregate of their worlds (null when they own none). */
     private static function worth_of($p, $planets, array $s) {
@@ -633,12 +637,24 @@ class IB_Player {
         }
         $s = IB_Settings::all();
         $planets = [];
-        foreach ((array) $wpdb->get_results(self::planet_worth_sql() . ' WHERE owner_player_id > 0 GROUP BY owner_player_id') as $row) {
+        $rows = $wpdb->get_results($wpdb->prepare(
+            // One aggregate row per owner of everything on their worlds; net_worth() has the same columns.
+            'SELECT owner_player_id, COALESCE(SUM(bastion_vault),0) cr, COALESCE(SUM(fighters),0) f, COALESCE(SUM(colonists),0) col,
+                    COALESCE(SUM(ore),0) o, COALESCE(SUM(organics),0) g, COALESCE(SUM(equipment),0) e,
+                    COALESCE(SUM(vending_machines),0) vm, COALESCE(SUM(vending_fund),0) vf
+             FROM %i WHERE owner_player_id > 0 GROUP BY owner_player_id', IB_DB::t('planets')
+        ));
+        foreach ((array) $rows as $row) {
             $planets[(int) $row->owner_player_id] = $row;
         }
         $out = [];
-        foreach ((array) $wpdb->get_results('SELECT id, alias_name, ship_type, team_id, experience, alignment, kills, deaths, credits, fighters, shield_points,
-                worldseeds, vending_machines, ' . implode(', ', array_keys(IB_Game::COMMODITIES)) . ' FROM ' . IB_DB::t('players')) as $pl) {
+        $cols = array_merge(['id', 'alias_name', 'ship_type', 'team_id', 'experience', 'alignment', 'kills', 'deaths', 'credits', 'fighters',
+                             'shield_points', 'worldseeds', 'vending_machines'], array_keys(IB_Game::COMMODITIES));
+        $pilots = $wpdb->get_results($wpdb->prepare(
+            'SELECT ' . implode(', ', array_fill(0, count($cols), '%i')) . ' FROM %i',
+            array_merge($cols, [IB_DB::t('players')])
+        ));
+        foreach ((array) $pilots as $pl) {
             $pl->worth = self::worth_of($pl, $planets[(int) $pl->id] ?? null, $s);
             $out[(int) $pl->id] = $pl;
         }
@@ -666,7 +682,7 @@ class IB_Player {
     public static function all_active($exclude_id = 0) {
         global $wpdb;
         return $wpdb->get_results($wpdb->prepare(
-            'SELECT id, alias_name FROM ' . IB_DB::t('players') . ' WHERE id <> %d ORDER BY alias_name', $exclude_id
+            'SELECT id, alias_name FROM %i WHERE id <> %d ORDER BY alias_name', IB_DB::t('players'), $exclude_id
         ));
     }
 
@@ -674,8 +690,8 @@ class IB_Player {
     public static function in_sector($sector_id, $exclude_id = 0) {
         global $wpdb;
         return $wpdb->get_results($wpdb->prepare(
-            'SELECT * FROM ' . IB_DB::t('players') . ' WHERE sector_id = %d AND id <> %d AND landed_planet_id = 0 ORDER BY alias_name',
-            $sector_id, $exclude_id
+            'SELECT * FROM %i WHERE sector_id = %d AND id <> %d AND landed_planet_id = 0 ORDER BY alias_name',
+            IB_DB::t('players'), $sector_id, $exclude_id
         ));
     }
 }

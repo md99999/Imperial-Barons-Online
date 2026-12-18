@@ -8,7 +8,7 @@ $graph = IB_Pathfinder::graph();
 $explored = array_flip(IB_Player::charted_ids($p->id));
 $visited = array_flip(IB_Player::visited_ids($p->id));
 if ($show_all) {
-    $explored = array_flip(array_map('intval', $wpdb->get_col('SELECT id FROM ' . IB_DB::t('sectors'))));
+    $explored = array_flip(array_map('intval', $wpdb->get_col($wpdb->prepare('SELECT id FROM %i', IB_DB::t('sectors')))));
     $visited = $explored;
 }
 
@@ -20,13 +20,16 @@ foreach (array_keys($explored) as $sid) {
 $ids = array_map('intval', array_keys($known));
 $sectors = [];
 foreach (array_chunk($ids, 1000) as $chunk) {
-    $rows = $wpdb->get_results('SELECT id, x, y, is_core FROM ' . IB_DB::t('sectors') . ' WHERE id IN (' . implode(',', $chunk) . ')');
+    $rows = $wpdb->get_results($wpdb->prepare(
+        'SELECT id, x, y, is_core FROM %i WHERE id IN (' . implode(',', array_fill(0, count($chunk), '%d')) . ')',
+        array_merge([IB_DB::t('sectors')], $chunk)
+    ));
     foreach ($rows as $r) $sectors[(int) $r->id] = $r;
 }
 $ports = [];
-foreach ($wpdb->get_results('SELECT sector_id, port_class FROM ' . IB_DB::t('ports')) as $r) $ports[(int) $r->sector_id] = (int) $r->port_class;
+foreach ($wpdb->get_results($wpdb->prepare('SELECT sector_id, port_class FROM %i', IB_DB::t('ports'))) as $r) $ports[(int) $r->sector_id] = (int) $r->port_class;
 $planets = [];
-foreach ($wpdb->get_results('SELECT sector_id, owner_player_id, team_id FROM ' . IB_DB::t('planets')) as $r) {
+foreach ($wpdb->get_results($wpdb->prepare('SELECT sector_id, owner_player_id, team_id FROM %i', IB_DB::t('planets'))) as $r) {
     $mine = (int) $r->owner_player_id === (int) $p->id || ((int) $p->team_id && (int) $r->team_id === (int) $p->team_id);
     $already_mine = ($planets[(int) $r->sector_id] ?? '') === 'mine';
     $planets[(int) $r->sector_id] = ($mine || $already_mine) ? 'mine' : 'other';
@@ -87,7 +90,7 @@ $here = $sectors[(int) $p->sector_id] ?? (object) ['x' => 500, 'y' => 500];
 <div class="ib-panel">
     <h2>Galaxy Map</h2>
     <p class="ib-small ib-dim">
-        <?php echo $show_all ? 'Administrator view: the whole universe.' : sprintf('%s sectors charted, %s visited.', IB_Game::fmt(count($explored)), IB_Game::fmt(count($visited))); ?>
+        <?php echo $show_all ? 'Administrator view: the whole universe.' : sprintf('%s sectors charted, %s visited.', esc_html(IB_Game::fmt(count($explored))), esc_html(IB_Game::fmt(count($visited)))); ?>
         Drag to pan, scroll or use the buttons to zoom. Click a sector to plot a course there.
     </p>
     <div class="ib-map-controls">
@@ -108,8 +111,8 @@ $here = $sectors[(int) $p->sector_id] ?? (object) ['x' => 500, 'y' => 500];
                     <path d="M0,0 L10,5 L0,10 z" class="ib-arrow"/>
                 </marker>
             </defs>
-            <g class="ib-edges"><?php echo $edges; ?></g>
-            <g class="ib-nodes"><?php echo $nodes; ?></g>
+            <g class="ib-edges"><?php echo wp_kses($edges, IB_Kses::svg()); ?></g>
+            <g class="ib-nodes"><?php echo wp_kses($nodes, IB_Kses::svg()); ?></g>
         </svg>
     </div>
     <ul class="ib-legend">

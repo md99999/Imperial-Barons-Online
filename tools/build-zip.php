@@ -23,8 +23,8 @@ $root = dirname(__DIR__);
 $slug = 'imperial-barons-online';
 
 /** Anything that is not part of the plugin: repository metadata, this script, build output. */
-$skip_dirs  = ['.git', '.github', '.idea', '.vscode', 'node_modules', 'vendor', 'tools'];
-$skip_files = ['.gitignore', '.gitattributes', '.DS_Store', 'Thumbs.db', 'desktop.ini'];
+$skip_dirs  = ['.git', '.github', '.idea', '.vscode', 'node_modules', 'vendor', 'tools', 'tests', 'build'];
+$skip_files = ['.gitignore', '.gitattributes', '.DS_Store', 'Thumbs.db', 'desktop.ini', 'composer.json', 'composer.lock', 'phpunit.xml.dist', '.phpunit.result.cache'];
 $skip_exts  = ['zip', 'log', 'swp', 'bak', 'orig', 'rej'];
 
 $version = 'unknown';

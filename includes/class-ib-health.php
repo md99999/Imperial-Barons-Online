@@ -20,7 +20,7 @@ class IB_Health {
      */
     public static function issues() {
         $out = [];
-        foreach ([self::check_duplicates(), self::check_git(), self::check_unexpected(), self::check_folder()] as $issue) {
+        foreach ([self::check_duplicates(), self::check_git(), self::check_github(), self::check_unexpected(), self::check_folder()] as $issue) {
             if ($issue) $out[] = $issue;
         }
         return $out;
@@ -82,13 +82,63 @@ class IB_Health {
     }
 
     /**
+     * A .github directory: the repository's CI workflows (Plugin Check and the tests). They are
+     * development files, left out of every release by .gitattributes and tools/build-zip.php, so
+     * finding them means the plugin was copied from the repository rather than installed from a
+     * release. They describe the build pipeline and have no business in the web root.
+     */
+    private static function check_github() {
+        $files = self::github_entries();
+        if ($files === null) return null;
+        $list = $files ? '<code>' . implode('</code>, <code>', array_map('esc_html', array_slice($files, 0, 10))) . '</code>' : '';
+        return [
+            'level' => 'warning',
+            'title' => 'The repository\'s GitHub workflows are installed with the plugin',
+            'body'  => '<p>This copy contains <code>' . esc_html(self::folder()) . '/.github</code>'
+                . ($list ? ' (' . $list . ')' : '') . '. Those are the project\'s continuous-integration'
+                . ' workflows. They are never part of a release, so this copy came from the repository itself.</p>'
+                . '<p>They do nothing inside WordPress, but they describe how the project is built and tested and'
+                . ' do not belong in the web root. Delete the <code>.github</code> directory, or better, install the'
+                . ' release zip or one built with <code>git archive</code> or <code>php tools/build-zip.php</code>.</p>',
+        ];
+    }
+
+    /**
+     * Files under the plugin's .github directory, relative to the plugin folder, or null when there
+     * is none. Links are never followed, the walk is shallow, and the answer is capped.
+     *
+     * @param string|null $base the plugin folder; IB_PATH by default (tests pass another)
+     */
+    public static function github_entries($base = null) {
+        $root = untrailingslashit($base === null ? IB_PATH : (string) $base) . DIRECTORY_SEPARATOR . '.github';
+        if (!file_exists($root) && !is_link($root)) return null;
+        if (is_link($root) || !is_dir($root)) return ['.github'];
+        $out = [];
+        $walk = function ($dir, $prefix, $depth) use (&$walk, &$out) {
+            if ($depth > 3 || count($out) >= 50) return;
+            $entries = @scandir($dir);
+            if ($entries === false) return;
+            foreach ($entries as $entry) {
+                if ($entry === '.' || $entry === '..') continue;
+                $path = $dir . DIRECTORY_SEPARATOR . $entry;
+                if (is_link($path)) { $out[] = $prefix . $entry . ' (link)'; continue; }
+                if (is_dir($path)) $walk($path, $prefix . $entry . '/', $depth + 1);
+                else $out[] = $prefix . $entry;
+            }
+        };
+        $walk($root, '.github/', 0);
+        sort($out);
+        return $out;
+    }
+
+    /**
      * Anything in the plugin folder that this version does not ship: leftovers from a repository
      * zipped by hand, files from an older version that the new one no longer has, a backup someone
      * made in place, or something that has no business being there at all.
      *
      * It works from a manifest of what a release contains rather than a list of known rubbish, so
-     * it notices things nobody thought to look for. .git is left to check_git(), which has more to
-     * say about it.
+     * it notices things nobody thought to look for. .git and .github are left to check_git() and
+     * check_github(), which have more to say about them.
      */
     private static function check_unexpected() {
         $found = self::unexpected_entries();
@@ -141,6 +191,7 @@ class IB_Health {
         foreach ($entries as $entry) {
             if ($entry === '.' || $entry === '..') continue;
             if ($prefix === '' && $entry === '.git') continue;      // check_git() reports that one
+            if ($prefix === '' && $entry === '.github') continue;   // and check_github() this one
             $path = $real_dir . DIRECTORY_SEPARATOR . $entry;
             $rel = $prefix . $entry;
 
@@ -200,7 +251,7 @@ class IB_Health {
         'includes/services/class-team-service.php', 'includes/services/class-universe-forge.php',
         'includes/services/index.php', 'index.php', 'maintenance/', 'maintenance/README.md',
         'maintenance/bootstrap.php', 'maintenance/daily_maintenance.php',
-        'maintenance/hourly_maintenance.php', 'maintenance/index.php', 'sql/',
+        'maintenance/hourly_maintenance.php', 'maintenance/index.php', 'readme.txt', 'sql/',
         'sql/index.php', 'sql/install-schema.php', 'uninstall.php',
     ];
 
@@ -278,7 +329,7 @@ class IB_Health {
         foreach (self::issues() as $issue) {
             printf('<div class="notice notice-%s"><p><strong>%s &mdash; %s</strong></p>%s</div>',
                 $issue['level'] === 'error' ? 'error' : 'warning',
-                esc_html(IB_GAME_NAME), esc_html($issue['title']), $issue['body']);
+                esc_html(IB_GAME_NAME), esc_html($issue['title']), wp_kses_post($issue['body']));
         }
     }
 }

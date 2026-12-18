@@ -23,11 +23,11 @@ IB_Messages::mark_all_read($p->id);
                     <?php if ((int) $msg->sender_player_id) : ?>
                         <a class="ib-btn ib-btn-small" href="<?php echo esc_url(IB_UI::url('messages', ['to' => $msg->sender_player_id])); ?>#ib-compose">Reply</a>
                     <?php endif; ?>
-                    <?php echo IB_UI::button('delete_message', 'Delete', ['message_id' => $msg->id], 'ib-btn-small ib-btn-alt'); ?>
+                    <?php echo wp_kses(IB_UI::button('delete_message', 'Delete', ['message_id' => $msg->id], 'ib-btn-small ib-btn-alt'), IB_Kses::allowed()); ?>
                 </p>
             </details>
         <?php endforeach; ?>
-        <p><?php echo IB_UI::button('delete_read', 'Delete all read messages', [], 'ib-btn-alt', 'Delete every message you have read?'); ?></p>
+        <p><?php echo wp_kses(IB_UI::button('delete_read', 'Delete all read messages', [], 'ib-btn-alt', 'Delete every message you have read?'), IB_Kses::allowed()); ?></p>
     <?php endif; ?>
 </div>
 
@@ -36,7 +36,7 @@ IB_Messages::mark_all_read($p->id);
     <?php if (!$pilots) : ?>
         <p class="ib-dim">There are no other pilots yet.</p>
     <?php else : ?>
-        <?php echo IB_UI::form_open('send_message', 'ib-stack'); ?>
+        <?php echo wp_kses(IB_UI::form_open('send_message', 'ib-stack'), IB_Kses::allowed()); ?>
             <label>To
                 <select name="recipient_id" required>
                     <?php foreach ($pilots as $pilot) : ?>

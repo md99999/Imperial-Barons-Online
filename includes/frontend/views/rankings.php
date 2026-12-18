@@ -10,7 +10,7 @@ if (!isset($tabs[$by])) $by = 'networth';
 <div class="ib-panel">
     <h2>Rankings</h2>
     <?php IB_Ports::seed_strongbox(); $ib_fund = IB_Ports::fines_fund(); $ib_hint = IB_Ports::strongbox_hint(); ?>
-    <p class="ib-fund">Crown's Fines Fund: <strong class="ib-special"><?php echo IB_Game::fmt($ib_fund); ?> credits</strong><br>
+    <p class="ib-fund">Crown's Fines Fund: <strong class="ib-special"><?php echo esc_html(IB_Game::fmt($ib_fund)); ?> credits</strong><br>
         <span class="ib-dim ib-small">Every customs fine paid at a smugglers' den goes into the Crown's strongbox, and it keeps growing until
         a pilot finds it: the first to warp into its sector takes every credit, and the box is hidden again.<?php if ($ib_hint) : ?>
         Rumour says it lies <strong><?php echo esc_html($ib_hint); ?></strong>.<?php endif; ?></span></p>
@@ -31,11 +31,11 @@ if (!isset($tabs[$by])) $by = 'networth';
         <tbody>
         <?php foreach ($teams as $i => $t) : ?>
             <tr<?php echo (int) $t->id === (int) $p->team_id ? ' class="ib-current"' : ''; ?>>
-                <td><?php echo $i + 1; ?></td>
+                <td><?php echo (int) $i + 1; ?></td>
                 <td><?php echo esc_html($t->team_name); ?></td>
                 <td><?php echo (int) $t->members; ?></td>
                 <td><?php echo (int) $t->combat_medals; ?></td>
-                <td><?php echo IB_Game::fmt($t->worth); ?></td>
+                <td><?php echo esc_html(IB_Game::fmt($t->worth)); ?></td>
             </tr>
         <?php endforeach; ?>
         </tbody>
@@ -58,14 +58,14 @@ if (!isset($tabs[$by])) $by = 'networth';
         <tbody>
         <?php foreach (array_slice($players, 0, 100) as $i => $pl) : ?>
             <tr<?php echo (int) $pl->id === (int) $p->id ? ' class="ib-current"' : ''; ?>>
-                <td><?php echo $i + 1; ?></td>
+                <td><?php echo (int) $i + 1; ?></td>
                 <td><?php echo esc_html(IB_Game::rank_title($pl->experience) . ' ' . $pl->alias_name); ?></td>
                 <td><?php echo esc_html($teams[(int) $pl->team_id] ?? ''); ?></td>
                 <td><?php echo esc_html(IB_Ships::get($pl->ship_type)['name']); ?></td>
-                <td><?php echo IB_Game::fmt($pl->experience); ?></td>
+                <td><?php echo esc_html(IB_Game::fmt($pl->experience)); ?></td>
                 <td><?php echo esc_html(IB_Game::alignment_label($pl->alignment)); ?></td>
                 <td><?php echo (int) $pl->kills; ?></td>
-                <td><?php echo IB_Game::fmt($pl->worth); ?></td>
+                <td><?php echo esc_html(IB_Game::fmt($pl->worth)); ?></td>
             </tr>
         <?php endforeach; ?>
         </tbody>

@@ -16,7 +16,7 @@ $teams = IB_Teams::all();
             <td><?php echo (int) $t->combat_medals; ?></td>
             <td><?php echo esc_html($t->created_at); ?></td>
             <td>
-                <?php echo IB_Admin::form_open('team_disband', 'onsubmit="return confirm(\'Disband this team?\')"'); ?>
+                <?php echo wp_kses(IB_Admin::form_open('team_disband', ['confirm' => 'Disband this team?']), IB_Kses::allowed()); ?>
                     <input type="hidden" name="team_id" value="<?php echo (int) $t->id; ?>">
                     <button class="button button-small button-link-delete">Disband</button>
                 </form>

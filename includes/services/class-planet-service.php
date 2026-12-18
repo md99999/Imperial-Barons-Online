@@ -51,30 +51,30 @@ class IB_Planets {
 
     public static function get($id) {
         global $wpdb;
-        return $wpdb->get_row($wpdb->prepare('SELECT * FROM ' . IB_DB::t('planets') . ' WHERE id = %d', $id));
+        return $wpdb->get_row($wpdb->prepare('SELECT * FROM %i WHERE id = %d', IB_DB::t('planets'), $id));
     }
 
     /** Aurelia Prime, where settlers are recruited. */
     public static function crown_world() {
         global $wpdb;
         return $wpdb->get_row($wpdb->prepare(
-            'SELECT * FROM ' . IB_DB::t('planets') . ' WHERE planet_class = %s LIMIT 1', self::CROWN_WORLD
+            'SELECT * FROM %i WHERE planet_class = %s LIMIT 1', IB_DB::t('planets'), self::CROWN_WORLD
         ));
     }
 
     public static function in_sector($sector_id) {
         global $wpdb;
-        return $wpdb->get_results($wpdb->prepare('SELECT * FROM ' . IB_DB::t('planets') . ' WHERE sector_id = %d ORDER BY id', $sector_id));
+        return $wpdb->get_results($wpdb->prepare('SELECT * FROM %i WHERE sector_id = %d ORDER BY id', IB_DB::t('planets'), $sector_id));
     }
 
     public static function owned_by($player_id) {
         global $wpdb;
-        return $wpdb->get_results($wpdb->prepare('SELECT * FROM ' . IB_DB::t('planets') . ' WHERE owner_player_id = %d ORDER BY sector_id', $player_id));
+        return $wpdb->get_results($wpdb->prepare('SELECT * FROM %i WHERE owner_player_id = %d ORDER BY sector_id', IB_DB::t('planets'), $player_id));
     }
 
     public static function team_planets($team_id) {
         global $wpdb;
-        return $wpdb->get_results($wpdb->prepare('SELECT * FROM ' . IB_DB::t('planets') . ' WHERE team_id = %d ORDER BY sector_id', $team_id));
+        return $wpdb->get_results($wpdb->prepare('SELECT * FROM %i WHERE team_id = %d ORDER BY sector_id', IB_DB::t('planets'), $team_id));
     }
 
     public static function is_friendly($p, $planet) {
@@ -96,7 +96,7 @@ class IB_Planets {
         $planet = self::get($planet_id);
         if (!$planet || (int) $planet->sector_id !== (int) $p->sector_id) throw new IB_Game_Exception('That planet is not in this sector.');
         if (self::is_hostile($p, $planet) && (int) $planet->fighters > 0) {
-            throw new IB_Game_Exception(sprintf('Planetary defenses (%s fighters) repel your landing. Destroy them first.', IB_Game::fmt($planet->fighters)));
+            throw new IB_Game_Exception(esc_html(sprintf('Planetary defenses (%s fighters) repel your landing. Destroy them first.', IB_Game::fmt($planet->fighters))));
         }
         IB_Player::update($p, ['landed_planet_id' => $planet->id, 'docked_port_id' => 0]);
         return $planet;
@@ -142,7 +142,7 @@ class IB_Planets {
         $wpdb->update(IB_DB::t('planets'), ['owner_player_id' => $p->id, 'team_id' => (int) $p->team_id], ['id' => $planet->id]);
         // Anyone else landed there is bumped back into space.
         $wpdb->query($wpdb->prepare(
-            'UPDATE ' . IB_DB::t('players') . ' SET landed_planet_id = 0 WHERE landed_planet_id = %d AND id <> %d', $planet->id, $p->id
+            'UPDATE %i SET landed_planet_id = 0 WHERE landed_planet_id = %d AND id <> %d', IB_DB::t('players'), $planet->id, $p->id
         ));
     }
 
@@ -166,8 +166,8 @@ class IB_Planets {
 
         if ($dir === 'take') {
             $room = self::ship_room($p, $what);
-            if ($qty > $room) throw new IB_Game_Exception(sprintf('Your ship only has room for %s more.', IB_Game::fmt(max(0, $room))));
-            $ok = IB_DB::check($wpdb->query($wpdb->prepare("UPDATE $t SET $what = $what - %d WHERE id = %d AND $what >= %d", $qty, $planet->id, $qty)), 'planet take');
+            if ($qty > $room) throw new IB_Game_Exception(esc_html(sprintf('Your ship only has room for %s more.', IB_Game::fmt(max(0, $room)))));
+            $ok = IB_DB::check($wpdb->query($wpdb->prepare('UPDATE %i SET %i = %i - %d WHERE id = %d AND %i >= %d', $t, $what, $what, $qty, $planet->id, $what, $qty)), 'planet take');
             if (!$ok) throw new IB_Game_Exception('The planet does not have that many.');
             // The ship's side is guarded too: hold space, or the hull's fighter and crate limits,
             // as they stand when the write lands.
@@ -177,26 +177,26 @@ class IB_Planets {
             try {
                 IB_Player::spend($p, [], [$ship_col => $qty], $opts, 'Your ship no longer has room for that many.');
             } catch (IB_Game_Exception $e) {
-                $wpdb->query($wpdb->prepare("UPDATE $t SET $what = $what + %d WHERE id = %d", $qty, $planet->id));
+                $wpdb->query($wpdb->prepare('UPDATE %i SET %i = %i + %d WHERE id = %d', $t, $what, $what, $qty, $planet->id));
                 throw $e;
             }
             return sprintf('Loaded %s %s onto your ship.', IB_Game::fmt($qty), IB_Game::label($what));
         }
         if ($dir !== 'leave') throw new IB_Game_Exception('Choose to load or unload.');
 
-        if ($qty > (int) $p->$ship_col) throw new IB_Game_Exception(sprintf('You only carry %s %s.', IB_Game::fmt($p->$ship_col), IB_Game::label($what)));
+        if ($qty > (int) $p->$ship_col) throw new IB_Game_Exception(esc_html(sprintf('You only carry %s %s.', IB_Game::fmt($p->$ship_col), IB_Game::label($what))));
         $max = $what === 'colonists' ? (int) self::CLASSES[$planet->planet_class]['max_colonists'] : 0;
         if ($what === 'colonists' && $planet->colonists + $qty > $max) {
-            throw new IB_Game_Exception(sprintf('This planet can only support %s colonists.', IB_Game::fmt($max)));
+            throw new IB_Game_Exception(esc_html(sprintf('This planet can only support %s colonists.', IB_Game::fmt($max))));
         }
         // Off the ship first, guarded, so the same cargo cannot be unloaded twice by two requests.
         IB_Player::spend($p, [$ship_col => $qty], [], [], sprintf('You no longer carry %s %s.', IB_Game::fmt($qty), IB_Game::label($what)));
-        $sql = $what === 'colonists'
-            ? $wpdb->prepare("UPDATE $t SET colonists = colonists + %d WHERE id = %d AND colonists + %d <= %d", $qty, $planet->id, $qty, $max)
-            : $wpdb->prepare("UPDATE $t SET $what = $what + %d WHERE id = %d", $qty, $planet->id);
-        if (!IB_DB::check($wpdb->query($sql), 'planet leave')) {
+        $added = $what === 'colonists'
+            ? $wpdb->query($wpdb->prepare('UPDATE %i SET colonists = colonists + %d WHERE id = %d AND colonists + %d <= %d', $t, $qty, $planet->id, $qty, $max))
+            : $wpdb->query($wpdb->prepare('UPDATE %i SET %i = %i + %d WHERE id = %d', $t, $what, $what, $qty, $planet->id));
+        if (!IB_DB::check($added, 'planet leave')) {
             IB_Player::add($p, [$ship_col => $qty]);
-            throw new IB_Game_Exception(sprintf('This planet can only support %s colonists.', IB_Game::fmt($max)));
+            throw new IB_Game_Exception(esc_html(sprintf('This planet can only support %s colonists.', IB_Game::fmt($max))));
         }
         return sprintf('Unloaded %s %s onto %s.', IB_Game::fmt($qty), IB_Game::label($what), $planet->planet_name);
     }
@@ -209,17 +209,16 @@ class IB_Planets {
         $req = self::BASTION[$next];
         foreach (['colonists', 'ore', 'organics', 'equipment'] as $k) {
             if ((int) $planet->$k < $req[$k]) {
-                throw new IB_Game_Exception(sprintf('Level %d needs %s %s on the planet (it has %s).', $next, IB_Game::fmt($req[$k]), IB_Game::label($k), IB_Game::fmt($planet->$k)));
+                throw new IB_Game_Exception(esc_html(sprintf('Level %d needs %s %s on the planet (it has %s).', $next, IB_Game::fmt($req[$k]), IB_Game::label($k), IB_Game::fmt($planet->$k))));
             }
         }
         IB_Player::spend_credits($p, $req['credits']);
         // Guarded on the level this request saw and on the materials, so two builds fired together
         // cannot both be paid for with one stockpile, or skip a level.
         $built = IB_DB::check($wpdb->query($wpdb->prepare(
-            'UPDATE ' . IB_DB::t('planets') . ' SET bastion_level = %d, ore = ore - %d, organics = organics - %d, equipment = equipment - %d
+            'UPDATE %i SET bastion_level = %d, ore = ore - %d, organics = organics - %d, equipment = equipment - %d
              WHERE id = %d AND bastion_level = %d AND colonists >= %d AND ore >= %d AND organics >= %d AND equipment >= %d',
-            $next, $req['ore'], $req['organics'], $req['equipment'], $planet->id, $next - 1,
-            $req['colonists'], $req['ore'], $req['organics'], $req['equipment']
+            IB_DB::t('planets'), $next, $req['ore'], $req['organics'], $req['equipment'], $planet->id, $next - 1, $req['colonists'], $req['ore'], $req['organics'], $req['equipment']
         )), 'bastion build');
         if (!$built) {
             IB_Player::add($p, ['credits' => $req['credits']]);
@@ -246,13 +245,13 @@ class IB_Planets {
             // Checked here as well as in spend_credits, so the Vault can never be credited with
             // money that was not taken from the pilot.
             if ($amount > (int) $p->credits) {
-                throw new IB_Game_Exception(sprintf('You only have %s credits.', IB_Game::fmt($p->credits)));
+                throw new IB_Game_Exception(esc_html(sprintf('You only have %s credits.', IB_Game::fmt($p->credits))));
             }
             IB_Player::spend_credits($p, $amount);
-            IB_DB::check($wpdb->query($wpdb->prepare("UPDATE $t SET bastion_vault = bastion_vault + %d WHERE id = %d", $amount, $planet->id)), 'vault deposit');
+            IB_DB::check($wpdb->query($wpdb->prepare('UPDATE %i SET bastion_vault = bastion_vault + %d WHERE id = %d', IB_DB::t('planets'), $amount, $planet->id)), 'vault deposit');
             return sprintf('Deposited %s credits in the Vault.', IB_Game::fmt($amount));
         }
-        $ok = $wpdb->query($wpdb->prepare("UPDATE $t SET bastion_vault = bastion_vault - %d WHERE id = %d AND bastion_vault >= %d", $amount, $planet->id, $amount));
+        $ok = $wpdb->query($wpdb->prepare('UPDATE %i SET bastion_vault = bastion_vault - %d WHERE id = %d AND bastion_vault >= %d', IB_DB::t('planets'), $amount, $planet->id, $amount));
         if (!$ok) throw new IB_Game_Exception('The Vault does not hold that much.');
         IB_Player::add($p, ['credits' => $amount]);
         return sprintf('Withdrew %s credits from the Vault.', IB_Game::fmt($amount));
@@ -286,8 +285,8 @@ class IB_Planets {
         if ($qty <= 0) throw new IB_Game_Exception('Enter a quantity greater than zero.');
         $room = IB_Player::colonist_room($p);
         if ($qty > $room) {
-            throw new IB_Game_Exception(sprintf('Your ship has berths for %s more colonists (%d empty holds at %d apiece).',
-                IB_Game::fmt($room), IB_Player::holds_free($p), IB_Player::colonists_per_hold()));
+            throw new IB_Game_Exception(esc_html(sprintf('Your ship has berths for %s more colonists (%d empty holds at %d apiece).',
+                IB_Game::fmt($room), IB_Player::holds_free($p), IB_Player::colonists_per_hold())));
         }
         $cost = $qty * (int) IB_Settings::get('price_colonist');
         // Fare and berths in one guarded write: the holds must still have room when it lands.
@@ -346,7 +345,7 @@ class IB_Planets {
     /** Rounds fractional production up or down at random so small colonies still produce over time. */
     private static function random_round($x) {
         $whole = (int) floor($x);
-        return $whole + ((mt_rand() / mt_getrandmax()) < ($x - $whole) ? 1 : 0);
+        return $whole + (IB_Random::chance($x - $whole) ? 1 : 0);
     }
 
     /** Hourly: colonists produce commodities and fighters. */
@@ -354,7 +353,7 @@ class IB_Planets {
         global $wpdb;
         $t = IB_DB::t('planets');
         $per = max(0, (int) IB_Settings::get('vending_per_1000'));
-        $planets = $wpdb->get_results("SELECT id, planet_class, colonists, bastion_level, owner_player_id, fighters, vending_machines, vending_short_days FROM $t WHERE colonists > 0 AND planet_class <> 'C'");
+        $planets = $wpdb->get_results($wpdb->prepare('SELECT id, planet_class, colonists, bastion_level, owner_player_id, fighters, vending_machines, vending_short_days FROM %i WHERE colonists > 0 AND planet_class <> \'C\'', IB_DB::t('planets')));
         foreach ($planets as $pl) {
             $rates = self::output_rates($pl);
             $gain = [];
@@ -369,8 +368,8 @@ class IB_Planets {
             }
             if (array_sum($gain) === 0) continue;
             $wpdb->query($wpdb->prepare(
-                "UPDATE $t SET ore = ore + %d, organics = organics + %d, equipment = equipment + %d, fighters = fighters + %d WHERE id = %d",
-                $gain['ore'], $gain['organics'], $gain['equipment'], $gain['fighters'], $pl->id
+                'UPDATE %i SET ore = ore + %d, organics = organics + %d, equipment = equipment + %d, fighters = fighters + %d WHERE id = %d',
+                IB_DB::t('planets'), $gain['ore'], $gain['organics'], $gain['equipment'], $gain['fighters'], $pl->id
             ));
         }
         return count($planets);
@@ -396,9 +395,9 @@ class IB_Planets {
         // Only worlds that belong to someone: the factors pay an owner's Vault, and an unclaimed
         // world has nobody to pay. Without this, a world released by an administrator deleting its
         // owner would go on banking credits for nobody until somebody happened to claim it.
-        $rows = $wpdb->get_results("SELECT id, planet_name, sector_id, owner_player_id, ore, organics, equipment, sell_ore, sell_organics, sell_equipment
-            FROM $t WHERE bastion_level >= 1 AND owner_player_id > 0
-             AND ((ore > 0 AND sell_ore = 1) OR (organics > 0 AND sell_organics = 1) OR (equipment > 0 AND sell_equipment = 1))");
+        $rows = $wpdb->get_results($wpdb->prepare('SELECT id, planet_name, sector_id, owner_player_id, ore, organics, equipment, sell_ore, sell_organics, sell_equipment
+            FROM %i WHERE bastion_level >= 1 AND owner_player_id > 0
+             AND ((ore > 0 AND sell_ore = 1) OR (organics > 0 AND sell_organics = 1) OR (equipment > 0 AND sell_equipment = 1))', IB_DB::t('planets')));
         foreach ($rows as $planet) {
             $sale = self::sell_to_factors($planet);
             if (!$sale['credits']) continue;
@@ -446,9 +445,9 @@ class IB_Planets {
         $g = isset($sold['organics']) ? $sold['organics'] : 0;
         $e = isset($sold['equipment']) ? $sold['equipment'] : 0;
         $ok = $wpdb->query($wpdb->prepare(
-            'UPDATE ' . IB_DB::t('planets') . " SET ore = ore - %d, organics = organics - %d, equipment = equipment - %d,
-             bastion_vault = bastion_vault + %d WHERE id = %d AND ore >= %d AND organics >= %d AND equipment >= %d",
-            $o, $g, $e, $paid, $planet->id, $o, $g, $e
+            'UPDATE %i SET ore = ore - %d, organics = organics - %d, equipment = equipment - %d,
+             bastion_vault = bastion_vault + %d WHERE id = %d AND ore >= %d AND organics >= %d AND equipment >= %d',
+            IB_DB::t('planets'), $o, $g, $e, $paid, $planet->id, $o, $g, $e
         ));
         if (!$ok) return $none;
         return ['units' => $o + $g + $e, 'credits' => $paid, 'sold' => $sold];
@@ -465,7 +464,7 @@ class IB_Planets {
         if (!self::factors_open()) throw new IB_Game_Exception('The Crown\'s factors are not buying at present.');
         if ((int) $planet->bastion_level < 1) throw new IB_Game_Exception('The factors pay into a Vault: build a bastion on this world first.');
         $sale = self::sell_to_factors($planet);
-        if (!$sale['credits']) throw new IB_Game_Exception(sprintf('%s has nothing it is set to sell: the factors only buy the staples you have not kept back.', $planet->planet_name));
+        if (!$sale['credits']) throw new IB_Game_Exception(esc_html(sprintf('%s has nothing it is set to sell: the factors only buy the staples you have not kept back.', $planet->planet_name)));
         $parts = [];
         foreach ($sale['sold'] as $key => $units) $parts[] = IB_Game::fmt($units) . ' ' . strtolower(IB_Game::label($key));
         return sprintf('The Crown\'s factors bought %s from %s and paid %s credits into its Vault.',
@@ -505,8 +504,8 @@ class IB_Planets {
     public static function vaults_of($player_id) {
         global $wpdb;
         return $wpdb->get_results($wpdb->prepare(
-            'SELECT * FROM ' . IB_DB::t('planets') . ' WHERE owner_player_id = %d AND bastion_level >= 1 ORDER BY sector_id',
-            $player_id
+            'SELECT * FROM %i WHERE owner_player_id = %d AND bastion_level >= 1 ORDER BY sector_id',
+            IB_DB::t('planets'), $player_id
         ));
     }
 
@@ -530,8 +529,8 @@ class IB_Planets {
 
         $t = IB_DB::t('planets');
         $ok = $wpdb->query($wpdb->prepare(
-            "UPDATE $t SET bastion_vault = bastion_vault - %d WHERE id = %d AND bastion_vault >= %d",
-            $amount, $planet->id, $amount
+            'UPDATE %i SET bastion_vault = bastion_vault - %d WHERE id = %d AND bastion_vault >= %d',
+            IB_DB::t('planets'), $amount, $planet->id, $amount
         ));
         if (!$ok) throw new IB_Game_Exception('The Vault does not hold that much.');
 
@@ -551,8 +550,8 @@ class IB_Planets {
         foreach (self::CLASSES as $class => $def) {
             if (!$def['max_colonists']) continue;
             $wpdb->query($wpdb->prepare(
-                "UPDATE $t SET colonists = LEAST(%d, colonists + CEIL(colonists * 0.05)) WHERE planet_class = %s AND colonists > 0",
-                $def['max_colonists'], $class
+                'UPDATE %i SET colonists = LEAST(%d, colonists + CEIL(colonists * 0.05)) WHERE planet_class = %s AND colonists > 0',
+                IB_DB::t('planets'), $def['max_colonists'], $class
             ));
         }
     }
@@ -603,7 +602,7 @@ class IB_Planets {
         $amount = (int) $amount;
         if ($amount <= 0) throw new IB_Game_Exception('Enter an amount greater than zero.');
         IB_Player::spend_credits($p, $amount);
-        IB_DB::check($wpdb->query($wpdb->prepare('UPDATE ' . IB_DB::t('planets') . ' SET vending_fund = vending_fund + %d WHERE id = %d', $amount, $planet->id)), 'vending fund');
+        IB_DB::check($wpdb->query($wpdb->prepare('UPDATE %i SET vending_fund = vending_fund + %d WHERE id = %d', IB_DB::t('planets'), $amount, $planet->id)), 'vending fund');
         $cost = self::vending_cost($planet);
         $fund = (int) $planet->vending_fund + $amount;
         return sprintf('Added %s credits to the vending supply fund on %s (%s in the fund%s).', IB_Game::fmt($amount), $planet->planet_name,
@@ -629,8 +628,8 @@ class IB_Planets {
         $desert = max(0, min(50, (int) IB_Settings::get('vending_desert_percent'))) / 100;
         $t = IB_DB::t('planets');
         // Worlds that were short but have since lost their whole garrison are no longer short.
-        $wpdb->query("UPDATE $t SET vending_short_days = 0 WHERE fighters <= 0 AND vending_short_days > 0");
-        foreach ($wpdb->get_results("SELECT * FROM $t WHERE owner_player_id > 0 AND fighters > 0 AND planet_class <> 'C'") as $pl) {
+        $wpdb->query($wpdb->prepare('UPDATE %i SET vending_short_days = 0 WHERE fighters <= 0 AND vending_short_days > 0', IB_DB::t('planets')));
+        foreach ($wpdb->get_results($wpdb->prepare('SELECT * FROM %i WHERE owner_player_id > 0 AND fighters > 0 AND planet_class <> \'C\'', IB_DB::t('planets'))) as $pl) {
             $needed = self::vending_needed($pl);
             $using = min((int) $pl->vending_machines, $needed);
             $restock = self::vending_unit_cost($pl);
@@ -652,9 +651,9 @@ class IB_Planets {
             }
             // Relative updates, so fighters lost or added since this row was read are not overwritten.
             $wpdb->query($wpdb->prepare(
-                "UPDATE $t SET vending_fund = vending_fund - %d, bastion_vault = bastion_vault - %d, vending_short_days = %d,
-                        fighters = GREATEST(0, fighters - %d) WHERE id = %d",
-                $from_fund, $from_vault, min(255, $short), $walked, $pl->id
+                'UPDATE %i SET vending_fund = vending_fund - %d, bastion_vault = bastion_vault - %d, vending_short_days = %d,
+                        fighters = GREATEST(0, fighters - %d) WHERE id = %d',
+                IB_DB::t('planets'), $from_fund, $from_vault, min(255, $short), $walked, $pl->id
             ));
             if ($stocked > 0) $out['planets']++;
             $out['deserted'] += $walked;

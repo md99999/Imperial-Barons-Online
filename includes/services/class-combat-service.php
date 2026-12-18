@@ -45,7 +45,7 @@ class IB_Combat {
         if (IB_Game::is_core($p->sector_id)) throw new IB_Game_Exception('Combat is forbidden in the Imperial Core.');
         $fighters = (int) $fighters;
         if ($fighters <= 0) throw new IB_Game_Exception('Commit at least one fighter.');
-        if ($fighters > (int) $p->fighters) throw new IB_Game_Exception(sprintf('You only have %s fighters.', IB_Game::fmt($p->fighters)));
+        if ($fighters > (int) $p->fighters) throw new IB_Game_Exception(esc_html(sprintf('You only have %s fighters.', IB_Game::fmt($p->fighters))));
         IB_Player::spend_turns($p, (int) IB_Settings::get('attack_turn_cost'));
         // The committed fighters leave the ship before the battle, with a guard, so the same
         // fighters cannot be sent into several attacks fired at once. Survivors come back after.
@@ -89,7 +89,7 @@ class IB_Combat {
 
     public static function fleets_in_sector($sector_id) {
         global $wpdb;
-        return $wpdb->get_results($wpdb->prepare('SELECT * FROM ' . IB_DB::t('fleets') . ' WHERE sector_id = %d AND fighter_count > 0 ORDER BY id', $sector_id));
+        return $wpdb->get_results($wpdb->prepare('SELECT * FROM %i WHERE sector_id = %d AND fighter_count > 0 ORDER BY id', IB_DB::t('fleets'), $sector_id));
     }
 
     public static function fleet_is_friendly($p, $fleet) {
@@ -117,14 +117,14 @@ class IB_Combat {
     private static function reduce_fleet($fleet, $lost) {
         global $wpdb;
         $t = IB_DB::t('fleets');
-        IB_DB::check($wpdb->query($wpdb->prepare("UPDATE $t SET fighter_count = GREATEST(0, fighter_count - %d) WHERE id = %d", max(0, (int) $lost), $fleet->id)), 'fleet loss');
-        $wpdb->query($wpdb->prepare("DELETE FROM $t WHERE id = %d AND fighter_count = 0", $fleet->id));
-        return (int) $wpdb->get_var($wpdb->prepare("SELECT fighter_count FROM $t WHERE id = %d", $fleet->id));
+        IB_DB::check($wpdb->query($wpdb->prepare('UPDATE %i SET fighter_count = GREATEST(0, fighter_count - %d) WHERE id = %d', IB_DB::t('fleets'), max(0, (int) $lost), $fleet->id)), 'fleet loss');
+        $wpdb->query($wpdb->prepare('DELETE FROM %i WHERE id = %d AND fighter_count = 0', IB_DB::t('fleets'), $fleet->id));
+        return (int) $wpdb->get_var($wpdb->prepare('SELECT fighter_count FROM %i WHERE id = %d', IB_DB::t('fleets'), $fleet->id));
     }
 
     public static function attack_fleet($p, $fleet_id, $fighters) {
         global $wpdb;
-        $fleet = $wpdb->get_row($wpdb->prepare('SELECT * FROM ' . IB_DB::t('fleets') . ' WHERE id = %d', $fleet_id));
+        $fleet = $wpdb->get_row($wpdb->prepare('SELECT * FROM %i WHERE id = %d', IB_DB::t('fleets'), $fleet_id));
         if (!$fleet || (int) $fleet->sector_id !== (int) $p->sector_id) throw new IB_Game_Exception('Those fighters are not in this sector.');
         if (self::fleet_is_friendly($p, $fleet)) throw new IB_Game_Exception('Those are friendly fighters.');
         $fighters = self::prepare_attack($p, $fighters);
@@ -175,9 +175,9 @@ class IB_Combat {
         // Relative and floored at zero, so two attacks landing together both count and neither
         // writes back a stale garrison.
         IB_DB::check($wpdb->query($wpdb->prepare(
-            'UPDATE ' . IB_DB::t('planets') . ' SET fighters = GREATEST(0, fighters - %d) WHERE id = %d', (int) $r['def_fighters_lost'], $planet->id
+            'UPDATE %i SET fighters = GREATEST(0, fighters - %d) WHERE id = %d', IB_DB::t('planets'), (int) $r['def_fighters_lost'], $planet->id
         )), 'planet garrison');
-        $left = (int) $wpdb->get_var($wpdb->prepare('SELECT fighters FROM ' . IB_DB::t('planets') . ' WHERE id = %d', $planet->id));
+        $left = (int) $wpdb->get_var($wpdb->prepare('SELECT fighters FROM %i WHERE id = %d', IB_DB::t('planets'), $planet->id));
         IB_Player::add($p, ['fighters' => $fighters - $r['att_lost'], 'experience' => (int) ceil($r['def_fighters_lost'] / 10)]);
 
         $msg = sprintf('You lost %s fighters. The planet lost %s fighters (%s remain).',
@@ -232,7 +232,7 @@ class IB_Combat {
             $shot = min((int) $planet->ore, 100 * ((int) $planet->bastion_level - 2));
             if ($shot <= 0) continue;
             global $wpdb;
-            $wpdb->query($wpdb->prepare('UPDATE ' . IB_DB::t('planets') . ' SET ore = ore - %d WHERE id = %d', $shot, $planet->id));
+            $wpdb->query($wpdb->prepare('UPDATE %i SET ore = ore - %d WHERE id = %d', IB_DB::t('planets'), $shot, $planet->id));
             $shields = min((int) $p->shield_points, $shot);
             $hull = min((int) $p->fighters, $shot - $shields);
             IB_Player::add($p, ['shield_points' => -$shields, 'fighters' => -$hull]);
@@ -253,7 +253,7 @@ class IB_Combat {
         $qty = (int) $qty;
         if (!in_array($mode, ['offensive', 'defensive'], true)) $mode = 'defensive';
         if ($qty <= 0) throw new IB_Game_Exception('Enter a quantity greater than zero.');
-        if ($qty > (int) $p->fighters) throw new IB_Game_Exception(sprintf('You only have %s fighters.', IB_Game::fmt($p->fighters)));
+        if ($qty > (int) $p->fighters) throw new IB_Game_Exception(esc_html(sprintf('You only have %s fighters.', IB_Game::fmt($p->fighters))));
         $existing = null;
         foreach (self::fleets_in_sector($p->sector_id) as $fleet) {
             if (!self::fleet_is_friendly($p, $fleet)) throw new IB_Game_Exception('Hostile fighters hold this sector. Destroy them first.');
@@ -263,7 +263,7 @@ class IB_Combat {
         IB_Player::spend($p, ['fighters' => $qty], [], [], sprintf('You no longer have %s fighters aboard.', IB_Game::fmt($qty)));
         if ($existing) {
             IB_DB::check($wpdb->query($wpdb->prepare(
-                'UPDATE ' . IB_DB::t('fleets') . ' SET fighter_count = fighter_count + %d, fleet_mode = %s WHERE id = %d', $qty, $mode, $existing->id
+                'UPDATE %i SET fighter_count = fighter_count + %d, fleet_mode = %s WHERE id = %d', IB_DB::t('fleets'), $qty, $mode, $existing->id
             )), 'fleet deploy');
         } else {
             IB_DB::check($wpdb->insert(IB_DB::t('fleets'), [
@@ -280,29 +280,29 @@ class IB_Combat {
 
     public static function recall($p, $fleet_id, $qty) {
         global $wpdb;
-        $fleet = $wpdb->get_row($wpdb->prepare('SELECT * FROM ' . IB_DB::t('fleets') . ' WHERE id = %d', $fleet_id));
+        $fleet = $wpdb->get_row($wpdb->prepare('SELECT * FROM %i WHERE id = %d', IB_DB::t('fleets'), $fleet_id));
         if (!$fleet || (int) $fleet->sector_id !== (int) $p->sector_id || !self::fleet_is_friendly($p, $fleet)) {
             throw new IB_Game_Exception('You have no fighters here to recall.');
         }
         $qty = min((int) $qty, (int) $fleet->fighter_count);
         $room = IB_Player::ship($p)['max_fighters'] - (int) $p->fighters;
         if ($qty <= 0) throw new IB_Game_Exception('Enter a quantity greater than zero.');
-        if ($qty > $room) throw new IB_Game_Exception(sprintf('Your ship can only carry %s more fighters.', IB_Game::fmt(max(0, $room))));
+        if ($qty > $room) throw new IB_Game_Exception(esc_html(sprintf('Your ship can only carry %s more fighters.', IB_Game::fmt(max(0, $room)))));
         // Taken from the fleet with a guard (the fleet must still hold them), then put aboard with
         // a guard on the hull's limit. Two recalls fired together cannot both collect one fleet.
         $t = IB_DB::t('fleets');
         $took = IB_DB::check($wpdb->query($wpdb->prepare(
-            "UPDATE $t SET fighter_count = fighter_count - %d WHERE id = %d AND fighter_count >= %d", $qty, $fleet->id, $qty
+            'UPDATE %i SET fighter_count = fighter_count - %d WHERE id = %d AND fighter_count >= %d', IB_DB::t('fleets'), $qty, $fleet->id, $qty
         )), 'fleet recall');
         if (!$took) throw new IB_Game_Exception('Those fighters have already been recalled or lost.');
         try {
             IB_Player::spend($p, [], ['fighters' => $qty], ['max' => ['fighters' => (int) IB_Player::ship($p)['max_fighters']]],
                 'Your ship no longer has room for that many fighters.');
         } catch (IB_Game_Exception $e) {
-            $wpdb->query($wpdb->prepare("UPDATE $t SET fighter_count = fighter_count + %d WHERE id = %d", $qty, $fleet->id));
+            $wpdb->query($wpdb->prepare('UPDATE %i SET fighter_count = fighter_count + %d WHERE id = %d', IB_DB::t('fleets'), $qty, $fleet->id));
             throw $e;
         }
-        $wpdb->query($wpdb->prepare("DELETE FROM $t WHERE id = %d AND fighter_count = 0", $fleet->id));
+        $wpdb->query($wpdb->prepare('DELETE FROM %i WHERE id = %d AND fighter_count = 0', IB_DB::t('fleets'), $fleet->id));
         return sprintf('Recalled %s fighters to your ship.', IB_Game::fmt($qty));
     }
 
@@ -318,14 +318,15 @@ class IB_Combat {
         global $wpdb;
         $sectors = array_values(array_unique(array_map('intval', $sectors)));
         if (!$sectors) return [];
-        $in = implode(',', array_fill(0, count($sectors), '%d'));
-        $sql = 'SELECT sector_id, SUM(fighter_count) total FROM ' . IB_DB::t('fleets')
-            . " WHERE fighter_count > 0 AND sector_id IN ($in)"
-            . ' AND NOT (owner_player_id = %d OR (owner_player_id > 0 AND %d > 0 AND team_id = %d))'
-            . ' GROUP BY sector_id';
-        $args = array_merge($sectors, [(int) $p->id, (int) $p->team_id, (int) $p->team_id]);
+        $args = array_merge([IB_DB::t('fleets')], $sectors, [(int) $p->id, (int) $p->team_id, (int) $p->team_id]);
+        $rows = $wpdb->get_results($wpdb->prepare(
+            'SELECT sector_id, SUM(fighter_count) total FROM %i WHERE fighter_count > 0 AND sector_id IN ('
+            . implode(',', array_fill(0, count($sectors), '%d'))
+            . ') AND NOT (owner_player_id = %d OR (owner_player_id > 0 AND %d > 0 AND team_id = %d)) GROUP BY sector_id',
+            $args
+        ));
         $out = [];
-        foreach ($wpdb->get_results($wpdb->prepare($sql, $args)) as $row) {
+        foreach ((array) $rows as $row) {
             $out[(int) $row->sector_id] = (int) $row->total;
         }
         return $out;
@@ -333,6 +334,6 @@ class IB_Combat {
 
     public static function deployed_by($player_id) {
         global $wpdb;
-        return $wpdb->get_results($wpdb->prepare('SELECT * FROM ' . IB_DB::t('fleets') . ' WHERE owner_player_id = %d ORDER BY sector_id', $player_id));
+        return $wpdb->get_results($wpdb->prepare('SELECT * FROM %i WHERE owner_player_id = %d ORDER BY sector_id', IB_DB::t('fleets'), $player_id));
     }
 }

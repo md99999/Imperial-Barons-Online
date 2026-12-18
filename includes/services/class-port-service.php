@@ -32,12 +32,12 @@ class IB_Ports {
 
     public static function in_sector($sector_id) {
         global $wpdb;
-        return $wpdb->get_row($wpdb->prepare('SELECT * FROM ' . IB_DB::t('ports') . ' WHERE sector_id = %d', $sector_id));
+        return $wpdb->get_row($wpdb->prepare('SELECT * FROM %i WHERE sector_id = %d', IB_DB::t('ports'), $sector_id));
     }
 
     public static function get($id) {
         global $wpdb;
-        return $wpdb->get_row($wpdb->prepare('SELECT * FROM ' . IB_DB::t('ports') . ' WHERE id = %d', $id));
+        return $wpdb->get_row($wpdb->prepare('SELECT * FROM %i WHERE id = %d', IB_DB::t('ports'), $id));
     }
 
     /**
@@ -50,8 +50,8 @@ class IB_Ports {
         global $wpdb;
         $out = [];
         $rows = $wpdb->get_results($wpdb->prepare(
-            'SELECT * FROM ' . IB_DB::t('ports') . ' WHERE port_class IN (%d, %d) ORDER BY sector_id',
-            self::ARMORY, self::SHIPYARD
+            'SELECT * FROM %i WHERE port_class IN (%d, %d) ORDER BY sector_id',
+            IB_DB::t('ports'), self::ARMORY, self::SHIPYARD
         ));
         foreach ($rows as $port) {
             $key = (int) $port->port_class === self::ARMORY ? 'armory' : 'drydock';
@@ -194,7 +194,7 @@ class IB_Ports {
 
     /**
      * Turns a share of the frontier's trading ports into smugglers' dens and renames them to
-     * match. Only ports outside the Core that sell at least one good qualify. Uses mt_rand, so a
+     * match. Only ports outside the Core that sell at least one good qualify. Uses IB_Random, so a
      * seeded Universe Forge run marks the same dens every time.
      *
      * @return int dens marked
@@ -204,22 +204,19 @@ class IB_Ports {
         $pct = max(0, min(50, (int) IB_Settings::get('smuggler_ports_percent')));
         if ($pct <= 0) return 0;
         $ports = IB_DB::t('ports');
-        $rows = $wpdb->get_results(
-            "SELECT p.id, p.port_name, p.port_class, p.spec_mode FROM $ports p JOIN " . IB_DB::t('sectors') . ' s ON s.id = p.sector_id' .
-            ' WHERE s.is_core = 0 AND p.port_class BETWEEN 1 AND 8 AND p.is_smuggler = 0 ORDER BY p.id'
-        );
+        $rows = $wpdb->get_results($wpdb->prepare('SELECT p.id, p.port_name, p.port_class, p.spec_mode FROM %i p JOIN %i s ON s.id = p.sector_id WHERE s.is_core = 0 AND p.port_class BETWEEN 1 AND 8 AND p.is_smuggler = 0 ORDER BY p.id', IB_DB::t('ports'), IB_DB::t('sectors')));
         $candidates = array_values(array_filter((array) $rows, function ($r) {
             return (int) $r->port_class !== 8 || $r->spec_mode === 'S';    // a den must have something to steal
         }));
         $count = (int) round(count($candidates) * $pct / 100);
         if ($count <= 0) return 0;
         for ($i = count($candidates) - 1; $i > 0; $i--) {
-            $j = mt_rand(0, $i);
+            $j = IB_Random::int(0, $i);
             $tmp = $candidates[$i]; $candidates[$i] = $candidates[$j]; $candidates[$j] = $tmp;
         }
         foreach (array_slice($candidates, 0, $count) as $r) {
             $place = strtok((string) $r->port_name, ' ');
-            $name = ($place !== false ? $place . ' ' : '') . self::DEN_KINDS[mt_rand(0, count(self::DEN_KINDS) - 1)];
+            $name = ($place !== false ? $place . ' ' : '') . self::DEN_KINDS[IB_Random::int(0, count(self::DEN_KINDS) - 1)];
             $wpdb->update($ports, ['is_smuggler' => 1, 'port_name' => $name], ['id' => $r->id]);
         }
         return $count;
@@ -284,12 +281,12 @@ class IB_Ports {
     public static function hide_strongbox($not = 0) {
         global $wpdb;
         $s = IB_DB::t('sectors');
-        $row = $wpdb->get_row($wpdb->prepare("SELECT id, nebula FROM $s WHERE is_core = 0 AND id <> %d ORDER BY RAND() LIMIT 1", (int) $not));
+        $row = $wpdb->get_row($wpdb->prepare('SELECT id, nebula FROM %i WHERE is_core = 0 AND id <> %d ORDER BY RAND() LIMIT 1', IB_DB::t('sectors'), (int) $not));
         if (!$row) return 0;
         if ($row->nebula !== '') {
             $hint = sprintf('somewhere in %s', $row->nebula);
         } else {
-            $max = max(100, (int) $wpdb->get_var("SELECT MAX(id) FROM $s"));
+            $max = max(100, (int) $wpdb->get_var($wpdb->prepare('SELECT MAX(id) FROM %i', IB_DB::t('sectors'))));
             $band = max(50, (int) (round($max / 10 / 50) * 50));     // about a tenth of the galaxy
             $lo = (int) (floor(((int) $row->id - 1) / $band) * $band) + 1;
             $hint = sprintf('somewhere between sectors %d and %d', $lo, min($max, $lo + $band - 1));
@@ -358,10 +355,10 @@ class IB_Ports {
             IB_Log::news('smuggle', sprintf('Imperial customs caught %s %s sneaking into %s and fined them %s credits.',
                 IB_Game::rank_title($p->experience), $p->alias_name, $port->port_name, IB_Game::fmt($fine)));
         }
-        throw new IB_Game_Exception(sprintf(
+        throw new IB_Game_Exception(esc_html(sprintf(
             'Imperial customs caught you slipping into %s! You were fined %s credits, paid into the Crown\'s Fines Fund, and turned away. (Catch chance was %d%%.)',
             $port->port_name, IB_Game::fmt($fine), $chance
-        ), 'warning', true);    // the fine and the visit stand: keep them
+        )), 'warning', true);    // the fine and the visit stand: keep them
     }
 
     public static function require_docked($p) {
@@ -394,14 +391,14 @@ class IB_Ports {
         if ($den) {
             $left = max(0, (int) $p->smuggle_left);
             if ($left <= 0) throw new IB_Game_Exception('You have stolen all you dare this visit. Undock and come back later.', 'warning');
-            if ($qty > $left) throw new IB_Game_Exception(sprintf('You can only slip %s more units past the dock guards this visit.', IB_Game::fmt($left)));
+            if ($qty > $left) throw new IB_Game_Exception(esc_html(sprintf('You can only slip %s more units past the dock guards this visit.', IB_Game::fmt($left))));
         }
         if ($mode === 'selling') {
-            if ($qty > $stock) throw new IB_Game_Exception(sprintf('The port only has %s units of %s for sale.', IB_Game::fmt($stock), $label));
-            if ($qty > IB_Player::holds_free($p)) throw new IB_Game_Exception(sprintf('You only have %d empty holds.', IB_Player::holds_free($p)));
+            if ($qty > $stock) throw new IB_Game_Exception(esc_html(sprintf('The port only has %s units of %s for sale.', IB_Game::fmt($stock), $label)));
+            if ($qty > IB_Player::holds_free($p)) throw new IB_Game_Exception(esc_html(sprintf('You only have %d empty holds.', IB_Player::holds_free($p))));
         } else {
-            if ($qty > (int) $p->$commodity) throw new IB_Game_Exception(sprintf('You only carry %d units of %s.', $p->$commodity, $label));
-            if ($qty > $stock) throw new IB_Game_Exception(sprintf('The port will only buy %s more units of %s.', IB_Game::fmt($stock), $label));
+            if ($qty > (int) $p->$commodity) throw new IB_Game_Exception(esc_html(sprintf('You only carry %d units of %s.', $p->$commodity, $label)));
+            if ($qty > $stock) throw new IB_Game_Exception(esc_html(sprintf('The port will only buy %s more units of %s.', IB_Game::fmt($stock), $label)));
         }
 
         // Nobody haggles over stolen goods.
@@ -412,17 +409,17 @@ class IB_Ports {
 
         // Claim the port's stock/demand first so two traders can't take the same units.
         $claimed = $wpdb->query($wpdb->prepare(
-            'UPDATE ' . IB_DB::t('ports') . " SET $col = $col - %d WHERE id = %d AND $col >= %d", $qty, $port->id, $qty
+            'UPDATE %i SET %i = %i - %d WHERE id = %d AND %i >= %d', IB_DB::t('ports'), $col, $col, $qty, $port->id, $col, $qty
         ));
         if (!$claimed) throw new IB_Game_Exception('Another trader just beat you to it. Please try again.');
 
         // At a den, also claim the haul allowance, guarded so two quick clicks can't overrun it.
         if ($den) {
             $ok = $wpdb->query($wpdb->prepare(
-                'UPDATE ' . IB_DB::t('players') . ' SET smuggle_left = smuggle_left - %d WHERE id = %d AND smuggle_left >= %d', $qty, $p->id, $qty
+                'UPDATE %i SET smuggle_left = smuggle_left - %d WHERE id = %d AND smuggle_left >= %d', IB_DB::t('players'), $qty, $p->id, $qty
             ));
             if (!$ok) {
-                $wpdb->query($wpdb->prepare('UPDATE ' . IB_DB::t('ports') . " SET $col = $col + %d WHERE id = %d", $qty, $port->id));
+                $wpdb->query($wpdb->prepare('UPDATE %i SET %i = %i + %d WHERE id = %d', IB_DB::t('ports'), $col, $col, $qty, $port->id));
                 throw new IB_Game_Exception('You have stolen all you dare this visit.', 'warning');
             }
             $p->smuggle_left = (int) $p->smuggle_left - $qty;
@@ -431,9 +428,9 @@ class IB_Ports {
         // Undo the port's side if the pilot's side is refused. The action's transaction would roll
         // it back anyway; this keeps the books straight even on a table that cannot roll back.
         $restore = function () use ($wpdb, $col, $qty, $port, $den, $p) {
-            $wpdb->query($wpdb->prepare('UPDATE ' . IB_DB::t('ports') . " SET $col = $col + %d WHERE id = %d", $qty, $port->id));
+            $wpdb->query($wpdb->prepare('UPDATE %i SET %i = %i + %d WHERE id = %d', IB_DB::t('ports'), $col, $col, $qty, $port->id));
             if ($den) {
-                $wpdb->query($wpdb->prepare('UPDATE ' . IB_DB::t('players') . ' SET smuggle_left = smuggle_left + %d WHERE id = %d', $qty, $p->id));
+                $wpdb->query($wpdb->prepare('UPDATE %i SET smuggle_left = smuggle_left + %d WHERE id = %d', IB_DB::t('players'), $qty, $p->id));
                 $p->smuggle_left = (int) $p->smuggle_left + $qty;
             }
         };
@@ -519,10 +516,10 @@ class IB_Ports {
         $shift = $list * $state['tol'] * random_int(40, 80) / 100;
         $state['counter'] = (int) round($mode === 'selling' ? $list - $shift : $list + $shift);
         set_transient($key, $state, HOUR_IN_SECONDS);
-        throw new IB_Game_Exception(sprintf(
+        throw new IB_Game_Exception(esc_html(sprintf(
             '"%s per unit? Ridiculous! I could do %s." (%d haggle attempt(s) left)',
             IB_Game::fmt($offer), IB_Game::fmt($state['counter']), $max - $state['attempts']
-        ), 'warning', true);    // the attempt is spent: keep the count
+        )), 'warning', true);    // the attempt is spent: keep the count
     }
 
     /** Price of buying $n more holds when the ship already has $current. Each hold costs a little more. */
@@ -559,7 +556,7 @@ class IB_Ports {
         $qty = (int) $qty;
         list($label, $unit, $max) = $catalog[$item];
         if ($qty <= 0) throw new IB_Game_Exception('Enter a quantity greater than zero.');
-        if ($qty > $max) throw new IB_Game_Exception(sprintf('Your ship can only take %s more %s.', IB_Game::fmt($max), strtolower($label)));
+        if ($qty > $max) throw new IB_Game_Exception(esc_html(sprintf('Your ship can only take %s more %s.', IB_Game::fmt($max), strtolower($label))));
 
         $cost = $item === 'holds' ? self::hold_cost($p->cargo_holds, $qty) : $unit * $qty;
         if (!is_numeric($cost) || (float) $cost > (float) PHP_INT_MAX) throw new IB_Game_Exception('That costs more credits than exist.');
@@ -595,11 +592,11 @@ class IB_Ports {
         if (!isset($all[$type])) throw new IB_Game_Exception('Unknown ship type.');
         if ($type === $p->ship_type) throw new IB_Game_Exception('You already fly that model.');
         $new = $all[$type];
-        if (!empty($new['captain_only']) && !IB_Teams::is_captain($p)) throw new IB_Game_Exception('Only team captains may purchase a ' . $new['name'] . '.');
+        if (!empty($new['captain_only']) && !IB_Teams::is_captain($p)) throw new IB_Game_Exception(esc_html('Only team captains may purchase a ' . $new['name'] . '.'));
 
         $cost = max(0, $new['price'] - self::trade_in_value($p));
         if ($cost > (int) $p->credits) {
-            throw new IB_Game_Exception(sprintf('That costs %s credits; you only have %s.', IB_Game::fmt($cost), IB_Game::fmt($p->credits)));
+            throw new IB_Game_Exception(esc_html(sprintf('That costs %s credits; you only have %s.', IB_Game::fmt($cost), IB_Game::fmt($p->credits))));
         }
 
         $holds = max($new['base_holds'], min((int) $p->cargo_holds, $new['max_holds']));
@@ -649,7 +646,7 @@ class IB_Ports {
         $charted = array_flip(IB_Player::charted_ids($p->id));
         $dist = IB_Pathfinder::distances(null, (int) $p->sector_id);
         $out = [];
-        foreach ($wpdb->get_results('SELECT * FROM ' . IB_DB::t('ports')) as $port) {
+        foreach ($wpdb->get_results($wpdb->prepare('SELECT * FROM %i', IB_DB::t('ports'))) as $port) {
             $sector = (int) $port->sector_id;
             if (!isset($charted[$sector], $dist[$sector])) continue;
             $out[] = [$port, (int) $dist[$sector]];
@@ -781,13 +778,13 @@ class IB_Ports {
         $pct = max(0, (int) IB_Settings::get('port_regen_percent')) / 100;
         $t = IB_DB::t('ports');
         return $wpdb->query($wpdb->prepare(
-            "UPDATE $t SET
+            'UPDATE %i SET
                 ore_qty = LEAST(ore_max, ore_qty + CEIL(ore_max * %f)),
                 org_qty = LEAST(org_max, org_qty + CEIL(org_max * %f)),
                 equ_qty = LEAST(equ_max, equ_qty + CEIL(equ_max * %f)),
                 spec_qty = LEAST(spec_max, spec_qty + CEIL(spec_max * %f))
-             WHERE port_class BETWEEN 1 AND 8",
-            $pct, $pct, $pct, $pct
+             WHERE port_class BETWEEN 1 AND 8',
+            IB_DB::t('ports'), $pct, $pct, $pct, $pct
         ));
     }
 }
