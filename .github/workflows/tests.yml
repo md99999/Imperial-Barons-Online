@@ -1,0 +1,47 @@
+# Runs the PHPUnit suite (tests/) on every push and pull request. The tests pin down the fixes
+# for each Plugin Check finding, so a regression fails here with a readable message even before
+# Plugin Check runs.
+#
+# Security notes: same as plugin-check.yml. `pull_request` only, a read-only token, checkout
+# without persisted credentials, and every action pinned to a full commit SHA. Composer installs
+# exactly what composer.lock records, with plugins and scripts disabled.
+name: Tests
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  phpunit:
+    name: PHPUnit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Show PHP and Composer versions
+        run: php --version && composer --version
+
+      - name: Lint every PHP file
+        run: |
+          set -euo pipefail
+          git ls-files -z '*.php' | xargs -0 -n1 php -l > /dev/null
+
+      - name: Install test dependencies from composer.lock
+        run: composer install --no-interaction --no-progress --prefer-dist --no-plugins --no-scripts
+
+      - name: Run PHPUnit
+        run: vendor/bin/phpunit

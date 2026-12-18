@@ -14,7 +14,7 @@ function ib_uninstall_site() {
     global $wpdb;
     $tables = ['players', 'sectors', 'warps', 'ports', 'planets', 'teams', 'messages', 'fleets', 'explored', 'news', 'admin_log'];
     foreach ($tables as $table) {
-        $wpdb->query('DROP TABLE IF EXISTS ' . $wpdb->prefix . 'ib_' . $table);
+        $wpdb->query($wpdb->prepare('DROP TABLE IF EXISTS %i', $wpdb->prefix . 'ib_' . $table));
     }
     $options = ['ib_settings', 'ib_db_version', 'ib_universe', 'ib_page_ids', 'ib_nav_post_id', 'ib_last_hourly',
                 'ib_last_daily', 'ib_cron_log', 'ib_fines_fund', 'ib_strongbox', 'ib_strongbox_hint'];

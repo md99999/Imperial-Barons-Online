@@ -48,16 +48,16 @@ $has_universe = IB_Game::universe_exists();
                     <tbody>
                     <?php foreach ($leaders as $i => $pl) : ?>
                         <tr>
-                            <td><?php echo $i + 1; ?></td>
+                            <td><?php echo (int) $i + 1; ?></td>
                             <td><?php echo esc_html(IB_Game::rank_title($pl->experience) . ' ' . $pl->alias_name); ?></td>
-                            <td><?php echo IB_Game::fmt($pl->experience); ?></td>
-                            <td><?php echo IB_Game::fmt($pl->worth); ?></td>
+                            <td><?php echo esc_html(IB_Game::fmt($pl->experience)); ?></td>
+                            <td><?php echo esc_html(IB_Game::fmt($pl->worth)); ?></td>
                         </tr>
                     <?php endforeach; ?>
                     </tbody>
                 </table>
-                <p class="ib-small ib-dim"><?php echo IB_Game::fmt(count($players)); ?> pilots are flying in a galaxy of
-                    <?php echo IB_Game::fmt((int) $wpdb->get_var('SELECT COUNT(*) FROM ' . IB_DB::t('sectors'))); ?> sectors.</p>
+                <p class="ib-small ib-dim"><?php echo esc_html(IB_Game::fmt(count($players))); ?> pilots are flying in a galaxy of
+                    <?php echo esc_html(IB_Game::fmt((int) $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM %i', IB_DB::t('sectors'))))); ?> sectors.</p>
             <?php endif; ?>
         </div>
         <div class="ib-panel">
@@ -70,10 +70,10 @@ $has_universe = IB_Game::universe_exists();
                     <tbody>
                     <?php foreach (array_slice($teams, 0, 10) as $i => $t) : ?>
                         <tr>
-                            <td><?php echo $i + 1; ?></td>
+                            <td><?php echo (int) $i + 1; ?></td>
                             <td><?php echo esc_html($t->team_name); ?></td>
                             <td><?php echo (int) $t->members; ?></td>
-                            <td><?php echo IB_Game::fmt($t->worth); ?></td>
+                            <td><?php echo esc_html(IB_Game::fmt($t->worth)); ?></td>
                         </tr>
                     <?php endforeach; ?>
                     </tbody>

@@ -19,10 +19,10 @@ class IB_Discovery {
     public static function first_visit($p) {
         if (IB_Game::is_core($p->sector_id)) return [];
         IB_Player::add($p, ['experience' => 1]);
-        if (mt_rand(1, 100) > (int) IB_Settings::get('discovery_chance')) {
+        if (IB_Random::int(1, 100) > (int) IB_Settings::get('discovery_chance')) {
             return [sprintf('Sector %d entered in your charts. (+1 experience)', $p->sector_id)];
         }
-        $roll = mt_rand(1, array_sum(self::FINDS));
+        $roll = IB_Random::int(1, array_sum(self::FINDS));
         foreach (self::FINDS as $kind => $weight) {
             if (($roll -= $weight) <= 0) break;
         }
@@ -42,7 +42,7 @@ class IB_Discovery {
     }
 
     private static function credit_find($p, $min, $max) {
-        $credits = mt_rand($min, $max);
+        $credits = IB_Random::int($min, $max);
         IB_Player::add($p, ['credits' => $credits]);
         return $credits;
     }
@@ -50,7 +50,7 @@ class IB_Discovery {
     private static function find_salvage($p) {
         $wreck = self::wreck_name();
         $commodity = array_rand(IB_Game::COMMODITIES);
-        $qty = min(mt_rand(5, 25), IB_Player::holds_free($p));
+        $qty = min(IB_Random::int(5, 25), IB_Player::holds_free($p));
         if ($qty <= 0) {
             $credits = self::credit_find($p, 50, 150);
             return sprintf('You find %s drifting here. Your holds are full, so you strip its credit chip instead: %s credits.', $wreck, IB_Game::fmt($credits));
@@ -68,7 +68,7 @@ class IB_Discovery {
 
     private static function find_fighters($p) {
         $room = IB_Player::ship($p)['max_fighters'] - (int) $p->fighters;
-        $qty = min(mt_rand(5, 30), $room);
+        $qty = min(IB_Random::int(5, 30), $room);
         if ($qty <= 0) {
             $credits = self::credit_find($p, 50, 150);
             return sprintf('You find abandoned fighters but have no room for them, so you sell their targeting cores for %s credits.', IB_Game::fmt($credits));
@@ -91,7 +91,7 @@ class IB_Discovery {
         global $wpdb;
         $wpdb->insert(IB_DB::t('fleets'), [
             'faction' => IB_Factions::REAVER_PIRATES, 'owner_player_id' => 0, 'team_id' => 0,
-            'sector_id' => $p->sector_id, 'fighter_count' => mt_rand(15, 50), 'fleet_mode' => 'offensive',
+            'sector_id' => $p->sector_id, 'fighter_count' => IB_Random::int(15, 50), 'fleet_mode' => 'offensive',
             'created_at' => current_time('mysql'),
         ]);
         self::report($p, 'was ambushed by Reaver Pirates lying in wait behind a false distress call.');
@@ -108,7 +108,7 @@ class IB_Discovery {
             return 'A meteoroid swarm rattles the hull. With empty holds you have nothing to lose, and fly on.';
         }
         $commodity = $carried[array_rand($carried)];
-        $lost = max(1, (int) round((int) $p->$commodity * mt_rand(10, 35) / 100));
+        $lost = max(1, (int) round((int) $p->$commodity * IB_Random::int(10, 35) / 100));
         IB_Player::add($p, [$commodity => -$lost]);
         self::report($p, sprintf('lost %d units of %s to a meteoroid swarm.', $lost, IB_Game::label($commodity)));
         return sprintf('A meteoroid swarm tears through a cargo bay: %d units of %s are lost to the dark.',
@@ -117,7 +117,7 @@ class IB_Discovery {
 
     /** A revenue cutter collects the Crown's due from passing traders. */
     private static function find_tithe($p) {
-        $due = min((int) $p->credits, max(50, (int) round((int) $p->credits * mt_rand(3, 8) / 100)));
+        $due = min((int) $p->credits, max(50, (int) round((int) $p->credits * IB_Random::int(3, 8) / 100)));
         if ($due < 1) {
             return "A revenue cutter hails you for the Crown's tithe, finds your accounts empty, and waves you on.";
         }
@@ -139,9 +139,9 @@ class IB_Discovery {
         global $wpdb;
         $rows = $wpdb->get_results($wpdb->prepare(
             'SELECT s.nebula, COUNT(*) total, SUM(e.sector_id IS NOT NULL) charted
-             FROM ' . IB_DB::t('sectors') . ' s
-             LEFT JOIN ' . IB_DB::t('explored') . ' e ON e.sector_id = s.id AND e.player_id = %d
-             WHERE s.is_core = 0 GROUP BY s.nebula ORDER BY s.nebula', $p->id
+             FROM %i s
+             LEFT JOIN %i e ON e.sector_id = s.id AND e.player_id = %d
+             WHERE s.is_core = 0 GROUP BY s.nebula ORDER BY s.nebula', IB_DB::t('sectors'), IB_DB::t('explored'), $p->id
         ));
         $out = [];
         foreach ($rows as $r) $out[$r->nebula] = [(int) $r->total, (int) $r->charted];
@@ -155,7 +155,7 @@ class IB_Discovery {
             throw new IB_Game_Exception('Nebula charts are sold only at the Aurelian Armory and the Imperial Drydock.');
         }
         $sectors = array_map('intval', $wpdb->get_col($wpdb->prepare(
-            'SELECT id FROM ' . IB_DB::t('sectors') . ' WHERE nebula = %s AND is_core = 0', $nebula
+            'SELECT id FROM %i WHERE nebula = %s AND is_core = 0', IB_DB::t('sectors'), $nebula
         )));
         if (!$sectors) throw new IB_Game_Exception('No such nebula is known to the Chancery cartographers.');
         IB_Player::spend_credits($p, (int) IB_Settings::get('price_nebula_chart'));

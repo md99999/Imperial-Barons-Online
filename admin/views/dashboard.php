@@ -1,21 +1,26 @@
 <?php
 if (!defined('ABSPATH')) exit;
 global $wpdb;
-$count = function ($table, $where = '') use ($wpdb) {
-    return (int) $wpdb->get_var('SELECT COUNT(*) FROM ' . IB_DB::t($table) . ($where ? ' WHERE ' . $where : ''));
+$count = function ($table) use ($wpdb) {
+    return (int) $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM %i', IB_DB::t($table)));
 };
+$active_today = (int) $wpdb->get_var($wpdb->prepare(
+    'SELECT COUNT(*) FROM %i WHERE last_seen >= %s',
+    IB_DB::t('players'), gmdate('Y-m-d H:i:s', current_time('timestamp') - DAY_IN_SECONDS)
+));
+$alien_fleets = (int) $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM %i WHERE owner_player_id = 0', IB_DB::t('fleets')));
 $universe = get_option('ib_universe');
 $ids = get_option('ib_page_ids', []);
 $locations = get_registered_nav_menus();
 ?>
 <div class="ib-cards">
-    <div class="ib-card"><strong><?php echo IB_Game::fmt($count('sectors')); ?></strong>Sectors</div>
-    <div class="ib-card"><strong><?php echo IB_Game::fmt($count('ports')); ?></strong>Ports</div>
-    <div class="ib-card"><strong><?php echo IB_Game::fmt($count('planets')); ?></strong>Planets</div>
-    <div class="ib-card"><strong><?php echo IB_Game::fmt($count('players')); ?></strong>Pilots</div>
-    <div class="ib-card"><strong><?php echo IB_Game::fmt($count('players', "last_seen >= '" . esc_sql(date('Y-m-d H:i:s', current_time('timestamp') - DAY_IN_SECONDS)) . "'")); ?></strong>Active today</div>
-    <div class="ib-card"><strong><?php echo IB_Game::fmt($count('teams')); ?></strong>Teams</div>
-    <div class="ib-card"><strong><?php echo IB_Game::fmt($count('fleets', 'owner_player_id = 0')); ?></strong>Alien fleets</div>
+    <div class="ib-card"><strong><?php echo esc_html(IB_Game::fmt($count('sectors'))); ?></strong>Sectors</div>
+    <div class="ib-card"><strong><?php echo esc_html(IB_Game::fmt($count('ports'))); ?></strong>Ports</div>
+    <div class="ib-card"><strong><?php echo esc_html(IB_Game::fmt($count('planets'))); ?></strong>Planets</div>
+    <div class="ib-card"><strong><?php echo esc_html(IB_Game::fmt($count('players'))); ?></strong>Pilots</div>
+    <div class="ib-card"><strong><?php echo esc_html(IB_Game::fmt($active_today)); ?></strong>Active today</div>
+    <div class="ib-card"><strong><?php echo esc_html(IB_Game::fmt($count('teams'))); ?></strong>Teams</div>
+    <div class="ib-card"><strong><?php echo esc_html(IB_Game::fmt($alien_fleets)); ?></strong>Alien fleets</div>
 </div>
 
 <?php if (!$universe) : ?>
@@ -37,7 +42,7 @@ $locations = get_registered_nav_menus();
         <h3 class="<?php echo $issue['level'] === 'error' ? 'ib-error' : 'ib-warning'; ?>" style="margin-bottom:4px">
             <?php echo esc_html($issue['title']); ?>
         </h3>
-        <?php echo $issue['body']; ?>
+        <?php echo wp_kses_post($issue['body']); ?>
     <?php endforeach; endif; ?>
     <p class="description">Building an installable zip from the repository is covered in the plugin's
         <code>README.md</code>, under <em>Building a release zip</em>.</p>
@@ -76,7 +81,7 @@ $locations = get_registered_nav_menus();
         <?php endforeach; ?>
         </tbody>
     </table>
-    <?php echo IB_Admin::form_open('setup_pages'); ?>
+    <?php echo wp_kses(IB_Admin::form_open('setup_pages'), IB_Kses::allowed()); ?>
         <?php $block_theme = function_exists('wp_is_block_theme') && wp_is_block_theme(); ?>
         <p>
             <label for="ib-menu-location">Assign menu to theme location:</label>

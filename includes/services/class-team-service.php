@@ -8,20 +8,18 @@ class IB_Teams {
 
     public static function get($id) {
         global $wpdb;
-        return $wpdb->get_row($wpdb->prepare('SELECT * FROM ' . IB_DB::t('teams') . ' WHERE id = %d', $id));
+        return $wpdb->get_row($wpdb->prepare('SELECT * FROM %i WHERE id = %d', IB_DB::t('teams'), $id));
     }
 
     public static function all() {
         global $wpdb;
-        return $wpdb->get_results(
-            'SELECT t.*, COUNT(p.id) AS members FROM ' . IB_DB::t('teams') . ' t LEFT JOIN ' . IB_DB::t('players') . ' p ON p.team_id = t.id
-             GROUP BY t.id ORDER BY t.team_name'
-        );
+        return $wpdb->get_results($wpdb->prepare('SELECT t.*, COUNT(p.id) AS members FROM %i t LEFT JOIN %i p ON p.team_id = t.id
+             GROUP BY t.id ORDER BY t.team_name', IB_DB::t('teams'), IB_DB::t('players')));
     }
 
     public static function members($team_id) {
         global $wpdb;
-        return $wpdb->get_results($wpdb->prepare('SELECT * FROM ' . IB_DB::t('players') . ' WHERE team_id = %d ORDER BY alias_name', $team_id));
+        return $wpdb->get_results($wpdb->prepare('SELECT * FROM %i WHERE team_id = %d ORDER BY alias_name', IB_DB::t('players'), $team_id));
     }
 
     public static function is_captain($p) {
@@ -51,7 +49,7 @@ class IB_Teams {
     private static function check_password_strength($password) {
         if (strlen($password) > 200) throw new IB_Game_Exception('Choose a team password of at most 200 characters.');
         if (mb_strlen($password, 'UTF-8') < self::MIN_PASSWORD) {
-            throw new IB_Game_Exception(sprintf('Choose a team password of at least %d characters.', self::MIN_PASSWORD));
+            throw new IB_Game_Exception(esc_html(sprintf('Choose a team password of at least %d characters.', self::MIN_PASSWORD)));
         }
     }
 
@@ -62,7 +60,7 @@ class IB_Teams {
         if (IB_Names::length($name) < 3 || IB_Names::length($name) > 41) throw new IB_Game_Exception('Team names must be 3 to 41 characters.');
         if (IB_Names::is_reserved($name)) throw new IB_Game_Exception('That name belongs to the Imperium. Choose another.');
         self::check_password_strength($password);
-        if ($wpdb->get_var($wpdb->prepare('SELECT id FROM ' . IB_DB::t('teams') . ' WHERE team_name = %s', $name))) {
+        if ($wpdb->get_var($wpdb->prepare('SELECT id FROM %i WHERE team_name = %s', IB_DB::t('teams'), $name))) {
             throw new IB_Game_Exception('A team with that name already exists.');
         }
         $inserted = $wpdb->insert(IB_DB::t('teams'), [
@@ -128,8 +126,8 @@ class IB_Teams {
     public static function requests($team_id) {
         global $wpdb;
         return $wpdb->get_results($wpdb->prepare(
-            'SELECT id, alias_name, experience, team_request_at FROM ' . IB_DB::t('players') . ' WHERE team_request_id = %d AND team_id = 0 ORDER BY team_request_at',
-            $team_id
+            'SELECT id, alias_name, experience, team_request_at FROM %i WHERE team_request_id = %d AND team_id = 0 ORDER BY team_request_at',
+            IB_DB::t('players'), $team_id
         ));
     }
 
@@ -138,7 +136,7 @@ class IB_Teams {
         $team = self::require_captain($p);
         // Lock the team row for the rest of the action, so two acceptances cannot both see a free
         // place and take the team over its size limit.
-        $wpdb->get_var($wpdb->prepare('SELECT id FROM ' . IB_DB::t('teams') . ' WHERE id = %d FOR UPDATE', $team->id));
+        $wpdb->get_var($wpdb->prepare('SELECT id FROM %i WHERE id = %d FOR UPDATE', IB_DB::t('teams'), $team->id));
         $member = IB_Player::get($member_id);
         if (!$member || (int) $member->team_request_id !== (int) $team->id || (int) $member->team_id) {
             throw new IB_Game_Exception('That pilot has no request waiting for this team.');
@@ -146,8 +144,8 @@ class IB_Teams {
         $max = (int) IB_Settings::get('team_max_members');
         if ($max && count(self::members($team->id)) >= $max) throw new IB_Game_Exception('Your team is full.');
         $ok = IB_DB::check($wpdb->query($wpdb->prepare(
-            'UPDATE ' . IB_DB::t('players') . ' SET team_id = %d, team_request_id = 0, team_request_at = NULL WHERE id = %d AND team_id = 0 AND team_request_id = %d',
-            $team->id, $member->id, $team->id
+            'UPDATE %i SET team_id = %d, team_request_id = 0, team_request_at = NULL WHERE id = %d AND team_id = 0 AND team_request_id = %d',
+            IB_DB::t('players'), $team->id, $member->id, $team->id
         )), 'team accept');
         if (!$ok) throw new IB_Game_Exception('That pilot has no request waiting for this team.');
         self::set_player_team($member->id, $team->id);
@@ -162,8 +160,8 @@ class IB_Teams {
         $team = self::require_captain($p);
         $member = IB_Player::get($member_id);
         $ok = $member ? IB_DB::check($wpdb->query($wpdb->prepare(
-            'UPDATE ' . IB_DB::t('players') . ' SET team_request_id = 0, team_request_at = NULL WHERE id = %d AND team_request_id = %d',
-            $member->id, $team->id
+            'UPDATE %i SET team_request_id = 0, team_request_at = NULL WHERE id = %d AND team_request_id = %d',
+            IB_DB::t('players'), $member->id, $team->id
         )), 'team decline') : 0;
         if (!$ok) throw new IB_Game_Exception('That pilot has no request waiting for this team.');
         IB_Messages::system($member->id, 'Request declined', sprintf('The captain of %s declined your request to join.', $team->team_name));
@@ -254,7 +252,7 @@ class IB_Teams {
         foreach (['players', 'planets', 'fleets'] as $table) {
             $wpdb->update(IB_DB::t($table), ['team_id' => 0], ['team_id' => $team_id]);
         }
-        $wpdb->query($wpdb->prepare('UPDATE ' . IB_DB::t('players') . ' SET team_request_id = 0, team_request_at = NULL WHERE team_request_id = %d', $team_id));
+        $wpdb->query($wpdb->prepare('UPDATE %i SET team_request_id = 0, team_request_at = NULL WHERE team_request_id = %d', IB_DB::t('players'), $team_id));
         $wpdb->delete(IB_DB::t('messages'), ['team_id' => $team_id]);
         $wpdb->delete(IB_DB::t('teams'), ['id' => $team_id]);
     }
@@ -271,7 +269,7 @@ class IB_Teams {
         if (!(int) $p->team_id) throw new IB_Game_Exception('You are not on a team.');
         $text = trim(sanitize_textarea_field($text));
         if ($text === '') throw new IB_Game_Exception('Write a message first.');
-        if (mb_strlen($text, 'UTF-8') > self::MAX_POST) throw new IB_Game_Exception(sprintf('Team posts can be up to %s characters.', IB_Game::fmt(self::MAX_POST)));
+        if (mb_strlen($text, 'UTF-8') > self::MAX_POST) throw new IB_Game_Exception(esc_html(sprintf('Team posts can be up to %s characters.', IB_Game::fmt(self::MAX_POST))));
         IB_Messages::rate_limit($p);
         self::broadcast($p->team_id, $p->id, 'Team chat', $text);
         return 'Message posted to your team.';
@@ -280,13 +278,13 @@ class IB_Teams {
     public static function board($team_id, $limit = 30) {
         global $wpdb;
         return $wpdb->get_results($wpdb->prepare(
-            'SELECT * FROM ' . IB_DB::t('messages') . ' WHERE team_id = %d ORDER BY id DESC LIMIT %d', $team_id, $limit
+            'SELECT * FROM %i WHERE team_id = %d ORDER BY id DESC LIMIT %d', IB_DB::t('messages'), $team_id, $limit
         ));
     }
 
     public static function award_medal($team_id) {
         global $wpdb;
-        $wpdb->query($wpdb->prepare('UPDATE ' . IB_DB::t('teams') . ' SET combat_medals = combat_medals + 1 WHERE id = %d', $team_id));
+        $wpdb->query($wpdb->prepare('UPDATE %i SET combat_medals = combat_medals + 1 WHERE id = %d', IB_DB::t('teams'), $team_id));
     }
 
     /**

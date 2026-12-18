@@ -79,7 +79,7 @@ class IB_Factions {
         // Vraxori home cluster: the home sector and its neighbours.
         $cluster = array_merge([$home_sector], isset($adjacency[$home_sector]) ? $adjacency[$home_sector] : []);
         foreach (array_unique($cluster) as $sid) {
-            $rows[] = [self::VRAXORI_SYNDICATE, $sid, mt_rand(1000, self::VRAXORI_MAX_FIGHTERS), 'offensive'];
+            $rows[] = [self::VRAXORI_SYNDICATE, $sid, IB_Random::int(1000, self::VRAXORI_MAX_FIGHTERS), 'offensive'];
         }
 
         $plan = [
@@ -94,7 +94,7 @@ class IB_Factions {
             $def = self::get($faction);
             for ($i = 0; $i < $count; $i++) {
                 $sid = $sector_ids[array_rand($sector_ids)];
-                $rows[] = [$faction, $sid, mt_rand($spec[1], $spec[2]), $def['mode']];
+                $rows[] = [$faction, $sid, IB_Random::int($spec[1], $spec[2]), $def['mode']];
             }
         }
 
@@ -113,22 +113,27 @@ class IB_Factions {
         $fleets = IB_DB::t('fleets');
         $regen = (int) IB_Settings::get('vraxori_regeneration_rate');
         $wpdb->query($wpdb->prepare(
-            "UPDATE $fleets SET fighter_count = LEAST(%d, fighter_count + %d) WHERE faction = %s",
-            self::VRAXORI_MAX_FIGHTERS, $regen, self::VRAXORI_SYNDICATE
+            'UPDATE %i SET fighter_count = LEAST(%d, fighter_count + %d) WHERE faction = %s',
+            IB_DB::t('fleets'), self::VRAXORI_MAX_FIGHTERS, $regen, self::VRAXORI_SYNDICATE
         ));
 
         $roamers = [];
         foreach (self::all() as $key => $def) {
             if ($def['behavior'] === 'roam') $roamers[] = $key;
         }
-        $in = "'" . implode("','", array_map('esc_sql', $roamers)) . "'";
-        $moving = $wpdb->get_results("SELECT id, sector_id FROM $fleets WHERE owner_player_id = 0 AND faction IN ($in)");
+        $moving = [];
+        if ($roamers) {
+            $moving = $wpdb->get_results($wpdb->prepare(
+                'SELECT id, sector_id FROM %i WHERE owner_player_id = 0 AND faction IN (' . implode(',', array_fill(0, count($roamers), '%s')) . ')',
+                array_merge([$fleets], $roamers)
+            ));
+        }
         $moved = 0;
         foreach ($moving as $fleet) {
-            if (mt_rand(1, 100) > 60) continue; // not every fleet moves every hour
+            if (IB_Random::int(1, 100) > 60) continue; // not every fleet moves every hour
             $options = $wpdb->get_col($wpdb->prepare(
-                'SELECT w.to_sector FROM ' . IB_DB::t('warps') . ' w JOIN ' . IB_DB::t('sectors') . ' s ON s.id = w.to_sector
-                 WHERE w.from_sector = %d AND s.is_core = 0', $fleet->sector_id
+                'SELECT w.to_sector FROM %i w JOIN %i s ON s.id = w.to_sector
+                 WHERE w.from_sector = %d AND s.is_core = 0', IB_DB::t('warps'), IB_DB::t('sectors'), $fleet->sector_id
             ));
             if (!$options) continue;
             $wpdb->update($fleets, ['sector_id' => (int) $options[array_rand($options)]], ['id' => $fleet->id]);

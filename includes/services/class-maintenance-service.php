@@ -222,22 +222,23 @@ class IB_Maintenance {
     private static function run_daily($today) {
         global $wpdb;
         $wpdb->query($wpdb->prepare(
-            'UPDATE ' . IB_DB::t('players') . ' SET turns_remaining = %d, last_turn_reset = %s WHERE last_turn_reset IS NULL OR last_turn_reset <> %s',
-            (int) IB_Settings::get('turns_per_day'), $today, $today
+            'UPDATE %i SET turns_remaining = %d, last_turn_reset = %s WHERE last_turn_reset IS NULL OR last_turn_reset <> %s',
+            IB_DB::t('players'), (int) IB_Settings::get('turns_per_day'), $today, $today
         ));
         $bounty = self::pay_bounty($today);
         IB_Planets::grow();
         $sale = IB_Planets::sell_stock();
         // After the sale, so a Vault that is allowed to pay the restock has today's takings in it.
         $vending = IB_Planets::vending_daily();
-        $cutoff = date('Y-m-d H:i:s', current_time('timestamp') - (int) IB_Settings::get('news_retention_days') * DAY_IN_SECONDS);
-        $wpdb->query($wpdb->prepare('DELETE FROM ' . IB_DB::t('news') . ' WHERE created_at < %s', $cutoff));
-        $mail_cutoff = date('Y-m-d H:i:s', current_time('timestamp') - 30 * DAY_IN_SECONDS);
-        $wpdb->query($wpdb->prepare('DELETE FROM ' . IB_DB::t('messages') . ' WHERE is_read = 1 AND created_at < %s', $mail_cutoff));
+        // current_time('timestamp') is already in site time, so gmdate() formats it unchanged.
+        $cutoff = gmdate('Y-m-d H:i:s', current_time('timestamp') - (int) IB_Settings::get('news_retention_days') * DAY_IN_SECONDS);
+        $wpdb->query($wpdb->prepare('DELETE FROM %i WHERE created_at < %s', IB_DB::t('news'), $cutoff));
+        $mail_cutoff = gmdate('Y-m-d H:i:s', current_time('timestamp') - 30 * DAY_IN_SECONDS);
+        $wpdb->query($wpdb->prepare('DELETE FROM %i WHERE is_read = 1 AND created_at < %s', IB_DB::t('messages'), $mail_cutoff));
         // The admin log keeps half a year: long enough to look back on an incident, short enough
         // that the table cannot grow without bound.
-        $log_cutoff = date('Y-m-d H:i:s', current_time('timestamp') - self::ADMIN_LOG_DAYS * DAY_IN_SECONDS);
-        $wpdb->query($wpdb->prepare('DELETE FROM ' . IB_DB::t('admin_log') . ' WHERE created_at < %s', $log_cutoff));
+        $log_cutoff = gmdate('Y-m-d H:i:s', current_time('timestamp') - self::ADMIN_LOG_DAYS * DAY_IN_SECONDS);
+        $wpdb->query($wpdb->prepare('DELETE FROM %i WHERE created_at < %s', IB_DB::t('admin_log'), $log_cutoff));
         update_option('ib_last_daily', current_time('mysql'), false);
         return sprintf('Daily maintenance: turns reset, %s, colonies grew, the factors bought %s units from %d world(s) for %s credits, vending machines restocked on %d world(s)%s, old news, mail and admin log entries purged.',
             self::bounty_summary($bounty),

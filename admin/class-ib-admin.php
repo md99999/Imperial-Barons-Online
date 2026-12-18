@@ -52,6 +52,9 @@ class IB_Admin {
             .ib-admin .ib-box{background:#fff;border:1px solid #c3c4c7;padding:12px 16px;margin:16px 0}
             .ib-admin input.small-text{width:90px}
         ');
+        // Forms with data-confirm ask before submitting (no inline event handlers in the markup).
+        wp_add_inline_script('common', "document.addEventListener('submit',function(e){var f=e.target;"
+            . "if(f&&f.getAttribute&&f.getAttribute('data-confirm')&&!window.confirm(f.getAttribute('data-confirm')))e.preventDefault();});");
     }
 
     public static function render() {
@@ -68,8 +71,17 @@ class IB_Admin {
     }
 
     /** Opens an admin-post form for $action with nonce. */
-    public static function form_open($action, $attrs = '') {
-        return '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" ' . $attrs . '>'
+    /**
+     * Opens an admin-post form for one of this plugin's admin actions.
+     *
+     * @param string $action  the ib_* action, without the prefix
+     * @param array  $opts    'confirm' => question asked before submitting; 'style' => inline CSS
+     */
+    public static function form_open($action, array $opts = []) {
+        $attrs = '';
+        if (!empty($opts['confirm'])) $attrs .= ' data-confirm="' . esc_attr($opts['confirm']) . '"';
+        if (!empty($opts['style'])) $attrs .= ' style="' . esc_attr($opts['style']) . '"';
+        return '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"' . $attrs . '>'
             . '<input type="hidden" name="action" value="ib_' . esc_attr($action) . '">'
             . wp_nonce_field('ib_admin_' . $action, '_ibnonce', true, false);
     }
@@ -87,7 +99,7 @@ class IB_Admin {
         if (!$list) return;
         delete_transient($key);
         foreach ($list as $n) {
-            echo '<div class="notice notice-' . esc_attr($n[0]) . ' is-dismissible"><p>' . esc_html($n[1]) . '</p></div>';
+            echo '<div class="notice notice-' . esc_attr($n[0]) . ' is-dismissible"><p>' . wp_kses((string) $n[1], []) . '</p></div>';
         }
     }
 
@@ -153,7 +165,7 @@ class IB_Admin {
         // that listed every page) are removed.
         $menu = wp_get_nav_menu_object('Imperial Barons Online');
         $menu_id = $menu ? $menu->term_id : wp_create_nav_menu('Imperial Barons Online');
-        if (is_wp_error($menu_id)) throw new IB_Game_Exception('Could not create the menu: ' . $menu_id->get_error_message());
+        if (is_wp_error($menu_id)) throw new IB_Game_Exception(esc_html('Could not create the menu: ' . $menu_id->get_error_message()));
         $home_item = 0;
         foreach ((array) wp_get_nav_menu_items($menu_id) as $item) {
             if (!$item) continue;
@@ -168,7 +180,7 @@ class IB_Admin {
             'menu-item-object-id' => $ids['dashboard'], 'menu-item-type' => 'post_type',
             'menu-item-status' => 'publish', 'menu-item-parent-id' => 0, 'menu-item-position' => 1,
         ]);
-        if (is_wp_error($item_id)) throw new IB_Game_Exception('Could not add the menu item: ' . $item_id->get_error_message());
+        if (is_wp_error($item_id)) throw new IB_Game_Exception(esc_html('Could not add the menu item: ' . $item_id->get_error_message()));
 
         $msg = sprintf('%d page(s) created, %d renamed to the "Imperial Barons - ..." titles; the "Imperial Barons Online" menu (a single home page link) is ready.', $created, $renamed);
 
@@ -218,7 +230,7 @@ class IB_Admin {
         } else {
             $result = wp_insert_post($post, true);
         }
-        if (is_wp_error($result)) throw new IB_Game_Exception('Could not create the block navigation menu: ' . $result->get_error_message());
+        if (is_wp_error($result)) throw new IB_Game_Exception(esc_html('Could not create the block navigation menu: ' . $result->get_error_message()));
         update_option('ib_nav_post_id', (int) $result, false);
     }
 
@@ -270,7 +282,7 @@ class IB_Admin {
         global $wpdb;
         $id = (int) self::post('player_id');
         $sector = (int) self::post('sector_id');
-        if (!$wpdb->get_var($wpdb->prepare('SELECT id FROM ' . IB_DB::t('sectors') . ' WHERE id = %d', $sector))) {
+        if (!$wpdb->get_var($wpdb->prepare('SELECT id FROM %i WHERE id = %d', IB_DB::t('sectors'), $sector))) {
             throw new IB_Game_Exception('That sector does not exist.');
         }
         $wpdb->update(IB_DB::t('players'), [
@@ -307,7 +319,7 @@ class IB_Admin {
 
     private static function do_ports_restock() {
         global $wpdb;
-        $wpdb->query('UPDATE ' . IB_DB::t('ports') . ' SET ore_qty = ore_max, org_qty = org_max, equ_qty = equ_max');
+        $wpdb->query($wpdb->prepare('UPDATE %i SET ore_qty = ore_max, org_qty = org_max, equ_qty = equ_max', IB_DB::t('ports')));
         IB_Log::admin('ports', 'All ports fully restocked.');
         self::notice('success', 'All ports restocked to capacity.');
     }

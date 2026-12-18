@@ -69,7 +69,10 @@ class IB_UI {
         delete_transient($key);
         $out = '';
         foreach ($list as $f) {
-            $out .= '<div class="ib-flash ib-flash-' . esc_attr($f[0]) . '">' . nl2br(esc_html($f[1])) . '</div>';
+            // A notice is either plain text or an IB_Game_Exception message, which is escaped where
+            // it is thrown. wp_kses() with no tags allowed handles both: it strips any tag and
+            // encodes a bare & or <, but leaves existing entities alone, so nothing is escaped twice.
+            $out .= '<div class="ib-flash ib-flash-' . esc_attr($f[0]) . '">' . nl2br(wp_kses((string) $f[1], [])) . '</div>';
         }
         return $out;
     }

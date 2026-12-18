@@ -8,6 +8,10 @@ if (!defined('ABSPATH')) exit;
 /**
  * Thrown by services when a player action cannot be completed.
  * The message is shown to the player; $type controls the flash colour.
+ *
+ * The message is HTML-escaped text: every throw site passes it through esc_html(), so it is safe
+ * wherever it ends up, even if an exception were ever left uncaught. Notices print it through
+ * wp_kses() with no tags allowed, which does not escape it a second time.
  */
 class IB_Game_Exception extends Exception {
     public $type;
@@ -64,16 +68,167 @@ class IB_DB {
         // Column names come only from the callers below, never from a request.
         $allowed = ['join_attempts' => 'join_window', 'msg_count' => 'msg_window'];
         if (!isset($allowed[$count_col]) || $allowed[$count_col] !== $window_col) return false;
-        $start = date('Y-m-d H:i:s', current_time('timestamp') - (int) $seconds);
+        // current_time('timestamp') is already shifted to site time, so gmdate() formats it as-is.
+        $start = gmdate('Y-m-d H:i:s', current_time('timestamp') - (int) $seconds);
         $now = current_time('mysql');
+        $c = $count_col;
+        $w = $window_col;
         $ok = $wpdb->query($wpdb->prepare(
-            'UPDATE ' . self::t($table) . " SET
-                $count_col = IF($window_col IS NULL OR $window_col < %s, 1, $count_col + 1),
-                $window_col = IF($window_col IS NULL OR $window_col < %s, %s, $window_col)
-             WHERE id = %d AND ($window_col IS NULL OR $window_col < %s OR $count_col < %d)",
-            $start, $start, $now, (int) $id, $start, (int) $limit
+            'UPDATE %i SET
+                %i = IF(%i IS NULL OR %i < %s, 1, %i + 1),
+                %i = IF(%i IS NULL OR %i < %s, %s, %i)
+             WHERE id = %d AND (%i IS NULL OR %i < %s OR %i < %d)',
+            self::t($table),
+            $c, $w, $w, $start, $c,
+            $w, $w, $w, $start, $now, $w,
+            (int) $id, $w, $w, $start, $c, (int) $limit
         ));
         return (bool) $ok;
+    }
+}
+
+/**
+ * The HTML that the plugin's own markup builders (IB_UI::button(), form_open(), pattern() and the
+ * like, and IB_Admin::form_open()) may produce. Every dynamic value is already escaped inside those
+ * builders; templates still pass their output through wp_kses() with this list, so a builder that
+ * ever let something through could only emit these tags and attributes.
+ */
+class IB_Kses {
+    public static function allowed() {
+        static $allowed = null;
+        if ($allowed === null) {
+            $allowed = [
+                'form'   => ['method' => true, 'action' => true, 'class' => true, 'style' => true, 'data-confirm' => true],
+                'input'  => ['type' => true, 'name' => true, 'value' => true, 'id' => true, 'class' => true],
+                'button' => ['type' => true, 'class' => true, 'title' => true, 'name' => true, 'value' => true, 'data-confirm' => true],
+                'span'   => ['class' => true, 'title' => true],
+                'a'      => ['href' => true, 'class' => true, 'title' => true, 'target' => true, 'rel' => true, 'aria-current' => true],
+                'div'    => ['class' => true],
+                'nav'    => ['class' => true, 'aria-label' => true],
+                'strong' => [],
+            ];
+        }
+        return $allowed;
+    }
+
+    /** The SVG elements the galaxy map draws its lanes and sectors with. */
+    public static function svg() {
+        return [
+            'line'   => ['x1' => true, 'y1' => true, 'x2' => true, 'y2' => true, 'class' => true, 'marker-end' => true],
+            'circle' => ['cx' => true, 'cy' => true, 'r' => true, 'class' => true],
+            'text'   => ['x' => true, 'y' => true, 'class' => true],
+            'title'  => [],
+            'a'      => ['href' => true],
+        ];
+    }
+}
+
+/**
+ * Random numbers for the game.
+ *
+ * Play (combat, discoveries, customs, colony output, roaming fleets) uses wp_rand(), which draws
+ * from the operating system's CSPRNG, so no pilot can predict a roll from earlier ones.
+ *
+ * The Universe Forge is the one exception: an administrator can give it a seed and get the same
+ * universe back, which needs a seedable generator. While a forge run is in progress (between
+ * seed() and unseed()) rolls come from PHP's seeded Mersenne Twister instead. Nothing secret is
+ * drawn in that window: the map, port stock and planet names are public once generated.
+ */
+class IB_Random {
+    private static $seeded = false;
+
+    /** Starts a reproducible run. Always pair with unseed(), in a finally block. */
+    public static function seed($seed) {
+        self::$seeded = true;
+        mt_srand((int) $seed); // phpcs:ignore WordPress.WP.AlternativeFunctions.rand_seeding_mt_srand -- deliberate: a seeded Universe Forge run must be reproducible; see the class comment.
+    }
+
+    /** Ends a reproducible run and reseeds the Mersenne Twister unpredictably. */
+    public static function unseed() {
+        self::$seeded = false;
+        mt_srand(wp_rand()); // phpcs:ignore WordPress.WP.AlternativeFunctions.rand_seeding_mt_srand -- reseeds from the CSPRNG so nothing after a forge run follows the admin's seed.
+    }
+
+    public static function is_seeded() {
+        return self::$seeded;
+    }
+
+    /** A whole number from $min to $max inclusive. */
+    public static function int($min, $max) {
+        $min = (int) $min;
+        $max = (int) $max;
+        if ($max < $min) throw new InvalidArgumentException('IB_Random::int(): max is below min.');
+        if (self::$seeded) {
+            return mt_rand($min, $max); // phpcs:ignore WordPress.WP.AlternativeFunctions.rand_mt_rand -- only inside a seeded Universe Forge run; see the class comment.
+        }
+        return wp_rand($min, $max);
+    }
+
+    /** True with probability $fraction (0 to 1), in steps of one in a million. */
+    public static function chance($fraction) {
+        return self::int(0, 999999) < (int) round(max(0.0, min(1.0, (float) $fraction)) * 1000000);
+    }
+}
+
+/**
+ * A SQL statement assembled from fragments, for the few queries whose shape depends on which
+ * columns change (IB_Player::add, spend, set_if_unchanged). Every fragment is a template written
+ * in this plugin's own code: identifiers go in as %i and values as %d/%s/%f, and the whole
+ * statement is bound by ONE $wpdb->prepare() at the end. Nothing is ever pasted into the SQL.
+ *
+ * As a second line of defence, a template may not contain a quote, a statement separator or a
+ * comment marker, so a literal value can never be smuggled into one even by a coding mistake.
+ */
+class IB_SQL {
+    /** @var array[] list of [template, args] */
+    private $parts = [];
+
+    /** Adds one fragment. $template must be a literal from this plugin; values go in $args. */
+    public function add($template, ...$args) {
+        $template = (string) $template;
+        if (preg_match('/[\'"`;\\\\]|--|#|\/\*/', $template)) {
+            throw new LogicException('IB_SQL: a template may not contain quotes, semicolons, backslashes or comments.');
+        }
+        if (substr_count(str_replace('%%', '', $template), '%') !== count($args)) {
+            throw new LogicException('IB_SQL: placeholder and argument counts differ.');
+        }
+        $this->parts[] = [$template, $args];
+        return $this;
+    }
+
+    /** Adds another statement's fragments as one fragment, joined by $glue. */
+    public function append(IB_SQL $other, $glue) {
+        if (!in_array($glue, [' ', ', ', ' + ', ' AND '], true)) throw new LogicException('IB_SQL: unsupported glue.');
+        $this->parts[] = [$other->template($glue), $other->args()];
+        return $this;
+    }
+
+    public function is_empty() {
+        return !$this->parts;
+    }
+
+    public function template($glue = ' ') {
+        return implode($glue, array_column($this->parts, 0));
+    }
+
+    public function args() {
+        $out = [];
+        foreach ($this->parts as $part) $out = array_merge($out, $part[1]);
+        return $out;
+    }
+
+    /** @return string the statement with every value bound by $wpdb->prepare() */
+    public function prepare() {
+        global $wpdb;
+        // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- the template is built only from validated literal fragments (see add()); every identifier and value is a placeholder bound here.
+        return $wpdb->prepare($this->template(), $this->args());
+    }
+
+    /** Runs the statement. @return int|bool what $wpdb->query() returns */
+    public function query() {
+        global $wpdb;
+        // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- prepare() above binds every value; see the class comment.
+        return $wpdb->query($this->prepare());
     }
 }
 
@@ -325,13 +480,13 @@ class IB_Game {
 
     public static function universe_exists() {
         global $wpdb;
-        return (int) $wpdb->get_var('SELECT COUNT(*) FROM ' . IB_DB::t('sectors')) > 0;
+        return (int) $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM %i', IB_DB::t('sectors'))) > 0;
     }
 
     public static function is_core($sector_id) {
         global $wpdb;
         return (bool) $wpdb->get_var($wpdb->prepare(
-            'SELECT is_core FROM ' . IB_DB::t('sectors') . ' WHERE id = %d', $sector_id
+            'SELECT is_core FROM %i WHERE id = %d', IB_DB::t('sectors'), $sector_id
         ));
     }
 

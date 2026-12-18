@@ -93,7 +93,7 @@ if (!(int) $ib_s['vending_per_1000']) {
                     <tr<?php echo $ib_here ? ' class="ib-current"' : ''; ?>>
                         <td><?php echo $ib_first ? esc_html($ib_item) : '<span class="ib-dim">' . esc_html($ib_item) . '</span>'; ?></td>
                         <td class="ib-small"><?php echo $ib_first ? esc_html($ib_price) : ''; ?></td>
-                        <td><?php echo $ib_link; ?>
+                        <td><?php echo wp_kses($ib_link, IB_Kses::allowed()); ?>
                             <?php if ($ib_v['kind'] === 'planet') : ?><span class="ib-dim ib-small">(land)</span><?php endif; ?></td>
                         <td><?php echo (int) $ib_v['sector']; ?></td>
                         <td><?php echo $ib_here ? '<span class="ib-good">here</span>'

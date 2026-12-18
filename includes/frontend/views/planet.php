@@ -15,7 +15,7 @@ if ($planet && (int) $planet->sector_id !== (int) $p->sector_id) $planet = null;
             <div class="ib-row">
                 <div><strong><?php echo esc_html($pl->planet_name); ?></strong>
                     <span class="ib-dim">(<?php echo esc_html(IB_Planets::class_name($pl->planet_class)); ?>) owned by <?php echo esc_html(IB_Planets::owner_label($pl)); ?></span></div>
-                <div><?php echo IB_UI::button('land', 'Land', ['planet_id' => $pl->id]); ?></div>
+                <div><?php echo wp_kses(IB_UI::button('land', 'Land', ['planet_id' => $pl->id]), IB_Kses::allowed()); ?></div>
             </div>
         <?php endforeach; ?>
     </div>
@@ -27,7 +27,7 @@ if ($planet && (int) $planet->sector_id !== (int) $p->sector_id) $planet = null;
             <p class="ib-dim">Worldseeds may not be used in the Imperial Core.</p>
         <?php else : ?>
             <p>You carry <?php echo (int) $p->worldseeds; ?> Worldseed(s). Launch one to create a new planet in this sector.</p>
-            <?php echo IB_UI::form_open('launch_worldseed', 'ib-inline'); ?>
+            <?php echo wp_kses(IB_UI::form_open('launch_worldseed', 'ib-inline'), IB_Kses::allowed()); ?>
                 <label>Planet name <input type="text" name="name" maxlength="100" required></label>
                 <button type="submit" class="ib-btn" data-confirm="Launch a Worldseed here?">Launch</button>
             </form>
@@ -59,24 +59,24 @@ if ($planet && (int) $planet->sector_id !== (int) $p->sector_id) $planet = null;
                     <tr<?php echo ($here || $reachable) ? '' : ' class="ib-dim"'; ?>>
                         <td><?php echo esc_html($pl->planet_name); ?>
                             <span class="ib-dim ib-small">(<?php echo esc_html(IB_Planets::class_name($pl->planet_class)); ?>)</span></td>
-                        <td><?php echo IB_UI::fly_to_planet($p, $pl, $turns); ?></td>
-                        <td><?php echo $here ? '<span class="ib-good">here</span>' : ($hops === null ? '<span class="ib-dim">no route</span>' : $hops); ?></td>
+                        <td><?php echo wp_kses(IB_UI::fly_to_planet($p, $pl, $turns), IB_Kses::allowed()); ?></td>
+                        <td><?php echo $here ? '<span class="ib-good">here</span>' : ($hops === null ? '<span class="ib-dim">no route</span>' : esc_html($hops)); ?></td>
                         <td><?php echo $here ? '0' : ($turns === null ? '-' : (int) $turns); ?></td>
-                        <td><?php echo $risk ? IB_UI::risk_badge($risk) : '<span class="ib-dim">-</span>'; ?></td>
-                        <td><?php echo IB_Game::fmt($pl->colonists); ?></td>
-                        <td><?php echo IB_Game::fmt($pl->fighters); ?></td>
+                        <td><?php echo $risk ? wp_kses(IB_UI::risk_badge($risk), IB_Kses::allowed()) : '<span class="ib-dim">-</span>'; ?></td>
+                        <td><?php echo esc_html(IB_Game::fmt($pl->colonists)); ?></td>
+                        <td><?php echo esc_html(IB_Game::fmt($pl->fighters)); ?></td>
                         <?php if ($ib_vend) :
                             $ib_vn = IB_Planets::vending_needed($pl);
                             $ib_vc = IB_Planets::vending_cost($pl);
                             $ib_vd = IB_Planets::vending_days_left($pl);
                             $ib_vw = (int) IB_Settings::get('vending_warn_days');
                             $ib_bad = (int) $pl->vending_short_days > 0 || (int) $pl->vending_machines < $ib_vn; ?>
-                            <td><span class="<?php echo $ib_bad ? 'ib-bad' : 'ib-good'; ?>"><?php echo IB_Game::fmt($pl->vending_machines); ?> / <?php echo IB_Game::fmt($ib_vn); ?></span>
+                            <td><span class="<?php echo $ib_bad ? 'ib-bad' : 'ib-good'; ?>"><?php echo esc_html(IB_Game::fmt($pl->vending_machines)); ?> / <?php echo esc_html(IB_Game::fmt($ib_vn)); ?></span>
                                 <?php if ($ib_vd !== null) : ?>
-                                    <br><span class="ib-small <?php echo ($ib_vw && $ib_vd < $ib_vw) ? 'ib-bad' : 'ib-dim'; ?>"><?php echo $ib_vd === 1 ? '1 day' : IB_Game::fmt($ib_vd) . ' days'; ?> of fund</span>
+                                    <br><span class="ib-small <?php echo ($ib_vw && $ib_vd < $ib_vw) ? 'ib-bad' : 'ib-dim'; ?>"><?php echo $ib_vd === 1 ? '1 day' : esc_html(IB_Game::fmt($ib_vd)) . ' days'; ?> of fund</span>
                                 <?php endif; ?>
                                 <?php if ((int) $p->credits > 0 && $ib_vc > 0) : ?>
-                                    <?php echo IB_UI::form_open('vending_fund', 'ib-inline'); ?>
+                                    <?php echo wp_kses(IB_UI::form_open('vending_fund', 'ib-inline'), IB_Kses::allowed()); ?>
                                         <input type="hidden" name="planet_id" value="<?php echo (int) $pl->id; ?>">
                                         <input type="number" name="amount" min="1" max="<?php echo (int) $p->credits; ?>" value="<?php echo (int) max(1, min((int) $p->credits, $ib_vc * 7)); ?>" class="ib-num" aria-label="Add to the supply fund of <?php echo esc_attr($pl->planet_name); ?>">
                                         <button type="submit" class="ib-btn ib-btn-small">Fund</button>
@@ -85,9 +85,9 @@ if ($planet && (int) $planet->sector_id !== (int) $p->sector_id) $planet = null;
                         <?php endif; ?>
                         <td><?php echo (int) $pl->bastion_level; ?></td>
                         <td><?php if ($here) {
-                                echo IB_UI::button('land', 'Land', ['planet_id' => $pl->id], 'ib-btn-small');
+                                echo wp_kses(IB_UI::button('land', 'Land', ['planet_id' => $pl->id], 'ib-btn-small'), IB_Kses::allowed());
                             } elseif ($reachable) {
-                                echo IB_UI::button('fly', 'Fly & land', ['target' => (int) $pl->sector_id, 'planet' => (int) $pl->id], 'ib-btn-small');
+                                echo wp_kses(IB_UI::button('fly', 'Fly & land', ['target' => (int) $pl->sector_id, 'planet' => (int) $pl->id], 'ib-btn-small'), IB_Kses::allowed());
                             } elseif ($hops === null) {
                                 echo '<span class="ib-small ib-dim">no charted route</span>';
                             } else {
@@ -97,7 +97,7 @@ if ($planet && (int) $planet->sector_id !== (int) $p->sector_id) $planet = null;
                             if ((int) $pl->bastion_level >= 1 && (int) $pl->owner_player_id === (int) $p->id && IB_Planets::factors_open()) {
                                 $ib_stock = 0;
                                 foreach (IB_Game::commodities() as $ib_key) if (IB_Planets::sells($pl, $ib_key)) $ib_stock += (int) $pl->$ib_key;
-                                if ($ib_stock > 0) echo ' ' . IB_UI::button('sell_now', 'Sell stock', ['planet_id' => (int) $pl->id], 'ib-btn-small ib-btn-alt');
+                                if ($ib_stock > 0) echo ' ' . wp_kses(IB_UI::button('sell_now', 'Sell stock', ['planet_id' => (int) $pl->id], 'ib-btn-small ib-btn-alt'), IB_Kses::allowed());
                             } ?></td>
                     </tr>
                 <?php endforeach; ?>
@@ -129,15 +129,15 @@ if ($planet && (int) $planet->sector_id !== (int) $p->sector_id) $planet = null;
         <?php $berths = IB_Player::colonist_room($p); ?>
         <p>Colonists cost <?php echo (int) IB_Settings::get('price_colonist'); ?> credits each and travel in berths,
             <?php echo (int) IB_Player::colonists_per_hold(); ?> to a cargo hold.
-            You have <?php echo IB_Player::holds_free($p); ?> empty holds: berths for
-            <?php echo IB_Game::fmt($berths); ?> settlers.</p>
+            You have <?php echo esc_html(IB_Player::holds_free($p)); ?> empty holds: berths for
+            <?php echo esc_html(IB_Game::fmt($berths)); ?> settlers.</p>
         <?php if ($berths > 0) : ?>
-            <?php echo IB_UI::form_open('buy_colonists', 'ib-inline'); ?>
+            <?php echo wp_kses(IB_UI::form_open('buy_colonists', 'ib-inline'), IB_Kses::allowed()); ?>
                 <input type="number" name="qty" min="1" max="<?php echo (int) $berths; ?>" value="<?php echo (int) $berths; ?>" class="ib-num" aria-label="Colonists">
                 <button type="submit" class="ib-btn">Take colonists aboard</button>
             </form>
         <?php endif; ?>
-        <p><?php echo IB_UI::button('leave_planet', 'Lift off', [], 'ib-btn-alt'); ?></p>
+        <p><?php echo wp_kses(IB_UI::button('leave_planet', 'Lift off', [], 'ib-btn-alt'), IB_Kses::allowed()); ?></p>
     </div>
 
 <?php else :
@@ -149,9 +149,9 @@ if ($planet && (int) $planet->sector_id !== (int) $p->sector_id) $planet = null;
         <h2><?php echo esc_html($planet->planet_name); ?> <span class="ib-dim">(<?php echo esc_html($def['name']); ?>)</span></h2>
         <table class="ib-table ib-kv">
             <tr><th>Owner</th><td><?php echo esc_html(IB_Planets::owner_label($planet)); ?></td></tr>
-            <tr><th>Colonists</th><td><?php echo IB_Game::fmt($planet->colonists); ?> / <?php echo IB_Game::fmt($def['max_colonists']); ?></td></tr>
-            <tr><th>Bastion</th><td><?php echo $level ? 'Level ' . $level . ' - ' . esc_html(IB_Planets::BASTION[$level]['name']) : 'None'; ?></td></tr>
-            <?php if ($friendly && $level) : ?><tr><th>Vault</th><td><?php echo IB_Game::fmt($planet->bastion_vault); ?> cr</td></tr><?php endif; ?>
+            <tr><th>Colonists</th><td><?php echo esc_html(IB_Game::fmt($planet->colonists)); ?> / <?php echo esc_html(IB_Game::fmt($def['max_colonists'])); ?></td></tr>
+            <tr><th>Bastion</th><td><?php echo $level ? 'Level ' . esc_html($level) . ' - ' . esc_html(IB_Planets::BASTION[$level]['name']) : 'None'; ?></td></tr>
+            <?php if ($friendly && $level) : ?><tr><th>Vault</th><td><?php echo esc_html(IB_Game::fmt($planet->bastion_vault)); ?> cr</td></tr><?php endif; ?>
             <?php if ($friendly) :
                 $ib_share = max(0, min(100, (int) IB_Settings::get('planet_autosell_percent')));
                 $ib_rate = max(0, (int) IB_Settings::get('planet_autosell_price_percent')); ?>
@@ -160,12 +160,12 @@ if ($planet && (int) $planet->sector_id !== (int) $p->sector_id) $planet = null;
                         <span class="ib-dim">The factors are not buying; stock piles up until you collect it.</span>
                     <?php elseif (!$level) : ?>
                         <span class="ib-dim">Build a bastion and the Crown's factors will buy
-                            <?php echo $ib_share; ?>% of this world's staples each day, paying into its Vault.</span>
+                            <?php echo esc_html($ib_share); ?>% of this world's staples each day, paying into its Vault.</span>
                     <?php else :
                         $ib_kept = array_filter(IB_Game::commodities(), function ($k) use ($planet) { return !IB_Planets::sells($planet, $k); }); ?>
-                        The factors buy <?php echo $ib_share; ?>% of
+                        The factors buy <?php echo esc_html($ib_share); ?>% of
                         <?php echo $ib_kept ? 'the staples this world sells' : 'all three staples'; ?> each night at
-                        <?php echo $ib_rate; ?>% of base price, paying into the Vault.
+                        <?php echo esc_html($ib_rate); ?>% of base price, paying into the Vault.
                         <?php if ($ib_kept) : ?><span class="ib-dim">Kept: <?php echo esc_html(implode(', ', array_map(function ($k) { return strtolower(IB_Game::label($k)); }, $ib_kept))); ?>.</span><?php endif; ?>
                         <a href="#ib-selling" class="ib-small">Choose what it sells</a>
                     <?php endif; ?>
@@ -173,10 +173,10 @@ if ($planet && (int) $planet->sector_id !== (int) $p->sector_id) $planet = null;
             <?php endif; ?>
             <?php $rates = IB_Planets::output_rates($planet); ?>
             <tr><th>Daily output per 1,000 colonists</th><td><?php printf('%s ferrium ore, %s biostock, %s machinery, %s fighters',
-                    IB_Game::fmt(round($rates['ore'], 1)), IB_Game::fmt(round($rates['organics'], 1)),
-                    IB_Game::fmt(round($rates['equipment'], 1)), IB_Game::fmt(round($rates['fighters'], 1))); ?>
+                    esc_html(IB_Game::fmt(round($rates['ore'], 1))), esc_html(IB_Game::fmt(round($rates['organics'], 1))),
+                    esc_html(IB_Game::fmt(round($rates['equipment'], 1))), esc_html(IB_Game::fmt(round($rates['fighters'], 1)))); ?>
                 <?php if ($level) : ?>
-                    <span class="ib-good ib-small">includes +<?php echo 10 * $level; ?>% from the bastion</span>
+                    <span class="ib-good ib-small">includes +<?php echo 10 * esc_html($level); ?>% from the bastion</span>
                 <?php endif; ?>
                 <span class="ib-dim ib-small">(base rate for a <?php echo esc_html($def['name']); ?>:
                     <?php echo (int) $def['ore']; ?>/<?php echo (int) $def['organics']; ?>/<?php echo (int) $def['equipment']; ?>
@@ -184,18 +184,18 @@ if ($planet && (int) $planet->sector_id !== (int) $p->sector_id) $planet = null;
             <?php if ((int) $planet->colonists > 0) :
                 $share = $planet->colonists / 1000; ?>
                 <tr><th>At this colony's size</th><td><?php printf('%s ferrium ore, %s biostock, %s machinery, %s fighters a day',
-                    IB_Game::fmt(round($rates['ore'] * $share, 1)), IB_Game::fmt(round($rates['organics'] * $share, 1)),
-                    IB_Game::fmt(round($rates['equipment'] * $share, 1)), IB_Game::fmt(round($rates['fighters'] * $share, 1))); ?>
+                    esc_html(IB_Game::fmt(round($rates['ore'] * $share, 1))), esc_html(IB_Game::fmt(round($rates['organics'] * $share, 1))),
+                    esc_html(IB_Game::fmt(round($rates['equipment'] * $share, 1))), esc_html(IB_Game::fmt(round($rates['fighters'] * $share, 1)))); ?>
                     <span class="ib-dim">(the colony also grows 5% a day on its own)</span></td></tr>
             <?php endif; ?>
         </table>
 
         <?php if (!$friendly) : ?>
             <?php if ((int) $planet->fighters === 0) : ?>
-                <p><?php echo IB_UI::button('claim_planet', 'Claim this planet'); ?></p>
+                <p><?php echo wp_kses(IB_UI::button('claim_planet', 'Claim this planet'), IB_Kses::allowed()); ?></p>
             <?php endif; ?>
         <?php endif; ?>
-        <p><?php echo IB_UI::button('leave_planet', 'Lift off', [], 'ib-btn-alt'); ?></p>
+        <p><?php echo wp_kses(IB_UI::button('leave_planet', 'Lift off', [], 'ib-btn-alt'), IB_Kses::allowed()); ?></p>
     </div>
 
     <?php if ($friendly) : ?>
@@ -223,18 +223,18 @@ if ($planet && (int) $planet->sector_id !== (int) $p->sector_id) $planet = null;
                 $ib_on = IB_Planets::sells($planet, $ib_key); ?>
                 <tr>
                     <td><?php echo esc_html(IB_Game::label($ib_key)); ?></td>
-                    <td><?php echo IB_Game::fmt($planet->$ib_key); ?></td>
-                    <td><?php echo IB_Game::fmt(IB_Planets::autosell_price($ib_key)); ?> cr each</td>
+                    <td><?php echo esc_html(IB_Game::fmt($planet->$ib_key)); ?></td>
+                    <td><?php echo esc_html(IB_Game::fmt(IB_Planets::autosell_price($ib_key))); ?> cr each</td>
                     <td><?php echo $ib_on ? '<span class="ib-good">Sell to the factors</span>' : '<span class="ib-dim">Keep it here</span>'; ?></td>
-                    <?php if ($ib_owner) : ?><td><?php echo IB_UI::button('set_factors', $ib_on ? 'Keep it' : 'Sell it', ['what' => $ib_key, 'on' => $ib_on ? 0 : 1], 'ib-btn-small ib-btn-alt'); ?></td><?php endif; ?>
+                    <?php if ($ib_owner) : ?><td><?php echo wp_kses(IB_UI::button('set_factors', $ib_on ? 'Keep it' : 'Sell it', ['what' => $ib_key, 'on' => $ib_on ? 0 : 1], 'ib-btn-small ib-btn-alt'), IB_Kses::allowed()); ?></td><?php endif; ?>
                 </tr>
             <?php endforeach; ?>
             </tbody>
         </table>
         </div>
         <?php if ($level && $ib_due > 0 && $ib_owner) : ?>
-            <p><span class="ib-good">What this world sells would fetch <?php echo IB_Game::fmt($ib_due); ?> credits today.</span>
-                <?php echo IB_UI::button('sell_now', 'Sell it now', [], 'ib-btn-small'); ?>
+            <p><span class="ib-good">What this world sells would fetch <?php echo esc_html(IB_Game::fmt($ib_due)); ?> credits today.</span>
+                <?php echo wp_kses(IB_UI::button('sell_now', 'Sell it now', [], 'ib-btn-small'), IB_Kses::allowed()); ?>
                 <span class="ib-small ib-dim">rather than waiting for tonight. A port pays full price or better, so hauling it yourself still earns more.</span></p>
         <?php endif; ?>
     </div>
@@ -253,10 +253,10 @@ if ($planet && (int) $planet->sector_id !== (int) $p->sector_id) $planet = null;
                 $take = max(1, min((int) $planet->$what, $room)); ?>
                 <tr>
                     <td><?php echo esc_html(IB_Game::label($what)); ?></td>
-                    <td><?php echo IB_Game::fmt($planet->$what); ?></td>
-                    <td><?php echo IB_Game::fmt($p->$what); ?></td>
+                    <td><?php echo esc_html(IB_Game::fmt($planet->$what)); ?></td>
+                    <td><?php echo esc_html(IB_Game::fmt($p->$what)); ?></td>
                     <td>
-                        <?php echo IB_UI::form_open('planet_transfer', 'ib-inline'); ?>
+                        <?php echo wp_kses(IB_UI::form_open('planet_transfer', 'ib-inline'), IB_Kses::allowed()); ?>
                             <input type="hidden" name="what" value="<?php echo esc_attr($what); ?>">
                             <input type="hidden" name="dir" value="take">
                             <input type="number" name="qty" min="1" value="<?php echo (int) $take; ?>" class="ib-num" aria-label="Take <?php echo esc_attr($what); ?>">
@@ -264,7 +264,7 @@ if ($planet && (int) $planet->sector_id !== (int) $p->sector_id) $planet = null;
                         </form>
                     </td>
                     <td>
-                        <?php echo IB_UI::form_open('planet_transfer', 'ib-inline'); ?>
+                        <?php echo wp_kses(IB_UI::form_open('planet_transfer', 'ib-inline'), IB_Kses::allowed()); ?>
                             <input type="hidden" name="what" value="<?php echo esc_attr($what); ?>">
                             <input type="hidden" name="dir" value="leave">
                             <input type="number" name="qty" min="1" value="<?php echo (int) $p->$what; ?>" class="ib-num" aria-label="Leave <?php echo esc_attr($what); ?>">
@@ -292,30 +292,30 @@ if ($planet && (int) $planet->sector_id !== (int) $p->sector_id) $planet = null;
         $ib_feeds = (int) floor($ib_have * 1000 / $ib_per); ?>
     <div class="ib-panel">
         <h3>Vending machines</h3>
-        <p class="ib-small">A garrison marches on its stomach: every 1,000 fighters stationed here need <?php echo $ib_per; ?>
+        <p class="ib-small">A garrison marches on its stomach: every 1,000 fighters stationed here need <?php echo esc_html($ib_per); ?>
             stocked vending machine<?php echo $ib_per === 1 ? '' : 's'; ?> of rations and ale. Buy machines at the Aurelian Armory
-            or the Imperial Drydock (<?php echo IB_Game::fmt(IB_Settings::get('price_vending')); ?> credits each) and leave them here
+            or the Imperial Drydock (<?php echo esc_html(IB_Game::fmt(IB_Settings::get('price_vending'))); ?> credits each) and leave them here
             with the cargo transfer above. Each machine in use is restocked at daily maintenance for
-            <?php echo IB_Game::fmt(IB_Planets::vending_unit_cost($planet)); ?> credits<?php echo $level ? ' (more at higher bastion levels)' : ''; ?>,
+            <?php echo esc_html(IB_Game::fmt(IB_Planets::vending_unit_cost($planet))); ?> credits<?php echo $level ? ' (more at higher bastion levels)' : ''; ?>,
             paid from this world's supply fund<?php echo $ib_vault_pays ? ' and then its Vault' : ''; ?>.
-            A world short of stocked machines raises no new fighters, and after <?php echo $ib_grace; ?> day<?php echo $ib_grace === 1 ? '' : 's'; ?>
+            A world short of stocked machines raises no new fighters, and after <?php echo esc_html($ib_grace); ?> day<?php echo $ib_grace === 1 ? '' : 's'; ?>
             its hungry fighters start to desert. The garrison only grows as far as its machines can feed:
             fighters aboard ships and in deployed fleets are fed by the Crown.</p>
         <table class="ib-table ib-kv">
-            <tr><th>Machines</th><td><span class="<?php echo $ib_have < $ib_need ? 'ib-bad' : 'ib-good'; ?>"><?php echo IB_Game::fmt($ib_have); ?> here, <?php echo IB_Game::fmt($ib_need); ?> needed</span>
-                <span class="ib-small ib-dim">(enough for <?php echo IB_Game::fmt($ib_feeds); ?> fighters; <?php echo IB_Game::fmt($planet->fighters); ?> stationed)</span></td></tr>
-            <tr><th>Restock</th><td><?php echo IB_Game::fmt($ib_cost); ?> credits a day</td></tr>
-            <tr><th>Supply fund</th><td><?php echo IB_Game::fmt($ib_fund); ?> credits
+            <tr><th>Machines</th><td><span class="<?php echo $ib_have < $ib_need ? 'ib-bad' : 'ib-good'; ?>"><?php echo esc_html(IB_Game::fmt($ib_have)); ?> here, <?php echo esc_html(IB_Game::fmt($ib_need)); ?> needed</span>
+                <span class="ib-small ib-dim">(enough for <?php echo esc_html(IB_Game::fmt($ib_feeds)); ?> fighters; <?php echo esc_html(IB_Game::fmt($planet->fighters)); ?> stationed)</span></td></tr>
+            <tr><th>Restock</th><td><?php echo esc_html(IB_Game::fmt($ib_cost)); ?> credits a day</td></tr>
+            <tr><th>Supply fund</th><td><?php echo esc_html(IB_Game::fmt($ib_fund)); ?> credits
                 <?php if ($ib_days !== null) : ?>
-                    <span class="<?php echo ($ib_warn && $ib_days < $ib_warn) ? 'ib-bad' : 'ib-dim'; ?>">(<?php echo $ib_days === 1 ? '1 day' : IB_Game::fmt($ib_days) . ' days'; ?> of restocking)</span>
+                    <span class="<?php echo ($ib_warn && $ib_days < $ib_warn) ? 'ib-bad' : 'ib-dim'; ?>">(<?php echo $ib_days === 1 ? '1 day' : esc_html(IB_Game::fmt($ib_days)) . ' days'; ?> of restocking)</span>
                 <?php endif; ?></td></tr>
             <?php if ($ib_short) : ?>
-                <tr><th>Status</th><td class="ib-bad">Short for <?php echo $ib_short; ?> day<?php echo $ib_short === 1 ? '' : 's'; ?>:
-                    <?php echo $ib_short > $ib_grace ? 'fighters are deserting every day.' : sprintf('fighters start to desert in %d day%s.', $ib_grace - $ib_short + 1, $ib_grace - $ib_short + 1 === 1 ? '' : 's'); ?></td></tr>
+                <tr><th>Status</th><td class="ib-bad">Short for <?php echo esc_html($ib_short); ?> day<?php echo $ib_short === 1 ? '' : 's'; ?>:
+                    <?php echo $ib_short > $ib_grace ? 'fighters are deserting every day.' : sprintf('fighters start to desert in %d day%s.', (int) ($ib_grace - $ib_short + 1), $ib_grace - $ib_short + 1 === 1 ? '' : 's'); ?></td></tr>
             <?php endif; ?>
         </table>
         <?php if ((int) $p->credits > 0) : ?>
-            <?php echo IB_UI::form_open('vending_fund', 'ib-inline'); ?>
+            <?php echo wp_kses(IB_UI::form_open('vending_fund', 'ib-inline'), IB_Kses::allowed()); ?>
                 <input type="number" name="amount" min="1" max="<?php echo (int) $p->credits; ?>" value="<?php echo (int) max(1, min((int) $p->credits, $ib_cost * 7)); ?>" class="ib-num" aria-label="Add to the supply fund">
                 <button type="submit" class="ib-btn">Add to the supply fund</button>
             </form>
@@ -327,12 +327,12 @@ if ($planet && (int) $planet->sector_id !== (int) $p->sector_id) $planet = null;
         <div class="ib-panel">
             <h3>Bastion</h3>
             <?php if ($next) : ?>
-                <p>Next: <strong>Level <?php echo $level + 1; ?> - <?php echo esc_html($next['name']); ?></strong></p>
-                <p class="ib-small">Requires <?php echo IB_Game::fmt($next['credits']); ?> credits from you, and on the planet:
-                    <?php echo IB_Game::fmt($next['colonists']); ?> colonists, <?php echo IB_Game::fmt($next['ore']); ?> ferrium ore,
-                    <?php echo IB_Game::fmt($next['organics']); ?> biostock, <?php echo IB_Game::fmt($next['equipment']); ?> machinery
+                <p>Next: <strong>Level <?php echo (int) $level + 1; ?> - <?php echo esc_html($next['name']); ?></strong></p>
+                <p class="ib-small">Requires <?php echo esc_html(IB_Game::fmt($next['credits'])); ?> credits from you, and on the planet:
+                    <?php echo esc_html(IB_Game::fmt($next['colonists'])); ?> colonists, <?php echo esc_html(IB_Game::fmt($next['ore'])); ?> ferrium ore,
+                    <?php echo esc_html(IB_Game::fmt($next['organics'])); ?> biostock, <?php echo esc_html(IB_Game::fmt($next['equipment'])); ?> machinery
                     (materials are consumed).</p>
-                <?php echo IB_UI::button('build_bastion', 'Build'); ?>
+                <?php echo wp_kses(IB_UI::button('build_bastion', 'Build'), IB_Kses::allowed()); ?>
             <?php else : ?>
                 <p>The bastion is fully built.</p>
             <?php endif; ?>
@@ -341,12 +341,12 @@ if ($planet && (int) $planet->sector_id !== (int) $p->sector_id) $planet = null;
         <div class="ib-panel">
             <h3>Vault</h3>
             <?php if ($level) : ?>
-                <?php echo IB_UI::form_open('vault', 'ib-inline'); ?>
+                <?php echo wp_kses(IB_UI::form_open('vault', 'ib-inline'), IB_Kses::allowed()); ?>
                     <input type="hidden" name="dir" value="deposit">
                     <input type="number" name="amount" min="1" max="<?php echo (int) $p->credits; ?>" value="<?php echo (int) $p->credits; ?>" class="ib-num" aria-label="Deposit amount">
                     <button type="submit" class="ib-btn">Deposit</button>
                 </form>
-                <?php echo IB_UI::form_open('vault', 'ib-inline'); ?>
+                <?php echo wp_kses(IB_UI::form_open('vault', 'ib-inline'), IB_Kses::allowed()); ?>
                     <input type="hidden" name="dir" value="withdraw">
                     <input type="number" name="amount" min="1" max="<?php echo (int) $planet->bastion_vault; ?>" value="<?php echo (int) $planet->bastion_vault; ?>" class="ib-num" aria-label="Withdraw amount">
                     <button type="submit" class="ib-btn ib-btn-alt">Withdraw</button>
@@ -356,7 +356,7 @@ if ($planet && (int) $planet->sector_id !== (int) $p->sector_id) $planet = null;
             <?php endif; ?>
             <?php if ((int) $planet->owner_player_id === (int) $p->id) : ?>
                 <h3>Rename</h3>
-                <?php echo IB_UI::form_open('rename_planet', 'ib-inline'); ?>
+                <?php echo wp_kses(IB_UI::form_open('rename_planet', 'ib-inline'), IB_Kses::allowed()); ?>
                     <input type="text" name="name" maxlength="100" value="<?php echo esc_attr($planet->planet_name); ?>" aria-label="Planet name">
                     <button type="submit" class="ib-btn ib-btn-alt">Rename</button>
                 </form>

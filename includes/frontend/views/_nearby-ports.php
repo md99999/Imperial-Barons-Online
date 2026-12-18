@@ -36,14 +36,14 @@ foreach (IB_Ports::charted($p) as $ib_entry) {
                 $ib_reachable = (int) $p->turns_remaining >= $ib_turns;
                 $ib_risk = IB_Pathfinder::route_risk($p, IB_Pathfinder::shortestPath(null, (int) $p->sector_id, (int) $ib_port->sector_id)); ?>
                 <tr<?php echo $ib_reachable ? '' : ' class="ib-dim"'; ?>>
-                    <td><?php echo IB_UI::fly_to($p, $ib_port->sector_id, $ib_turns, null, true); ?></td>
+                    <td><?php echo wp_kses(IB_UI::fly_to($p, $ib_port->sector_id, $ib_turns, null, true), IB_Kses::allowed()); ?></td>
                     <td><?php echo esc_html($ib_port->port_name); ?></td>
-                    <td><?php echo IB_UI::pattern($ib_port); ?></td>
+                    <td><?php echo wp_kses(IB_UI::pattern($ib_port), IB_Kses::allowed()); ?></td>
                     <td><?php echo (int) $ib_hops; ?></td>
                     <td><?php echo (int) $ib_turns; ?></td>
-                    <td><?php echo IB_UI::risk_badge($ib_risk); ?></td>
+                    <td><?php echo wp_kses(IB_UI::risk_badge($ib_risk), IB_Kses::allowed()); ?></td>
                     <td><?php if ($ib_reachable) {
-                            echo IB_UI::button('fly', 'Fly & dock', ['target' => (int) $ib_port->sector_id, 'dock' => 1], 'ib-btn-small');
+                            echo wp_kses(IB_UI::button('fly', 'Fly & dock', ['target' => (int) $ib_port->sector_id, 'dock' => 1], 'ib-btn-small'), IB_Kses::allowed());
                         } else {
                             echo '<span class="ib-small ib-bad">not enough turns</span>';
                         } ?></td>

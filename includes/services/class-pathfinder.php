@@ -12,7 +12,7 @@ class IB_Pathfinder {
         if (self::$graph === null) {
             global $wpdb;
             self::$graph = [];
-            $rows = $wpdb->get_results('SELECT from_sector, to_sector FROM ' . IB_DB::t('warps'), ARRAY_N);
+            $rows = $wpdb->get_results($wpdb->prepare('SELECT from_sector, to_sector FROM %i', IB_DB::t('warps')), ARRAY_N);
             foreach ($rows as $r) {
                 self::$graph[(int) $r[0]][] = (int) $r[1];
             }

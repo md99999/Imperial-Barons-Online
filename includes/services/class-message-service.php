@@ -16,8 +16,8 @@ class IB_Messages {
     /** Counts one message against the pilot's allowance, or refuses it. */
     public static function rate_limit($p) {
         if (!IB_DB::rate_limit('players', $p->id, 'msg_count', 'msg_window', self::RATE_LIMIT, self::RATE_WINDOW)) {
-            throw new IB_Game_Exception(sprintf('Sub-space relays are busy: you can send %d messages every %d minutes. Try again shortly.',
-                self::RATE_LIMIT, self::RATE_WINDOW / MINUTE_IN_SECONDS));
+            throw new IB_Game_Exception(esc_html(sprintf('Sub-space relays are busy: you can send %d messages every %d minutes. Try again shortly.',
+                self::RATE_LIMIT, self::RATE_WINDOW / MINUTE_IN_SECONDS)));
         }
     }
 
@@ -29,8 +29,8 @@ class IB_Messages {
         $subject = IB_Names::clean($subject);
         $text = trim(sanitize_textarea_field($text));
         if ($text === '') throw new IB_Game_Exception('Write a message first.');
-        if (IB_Names::length($subject) > self::MAX_SUBJECT) throw new IB_Game_Exception(sprintf('Subjects can be up to %d characters.', self::MAX_SUBJECT));
-        if (mb_strlen($text, 'UTF-8') > self::MAX_TEXT) throw new IB_Game_Exception(sprintf('Messages can be up to %s characters.', IB_Game::fmt(self::MAX_TEXT)));
+        if (IB_Names::length($subject) > self::MAX_SUBJECT) throw new IB_Game_Exception(esc_html(sprintf('Subjects can be up to %d characters.', self::MAX_SUBJECT)));
+        if (mb_strlen($text, 'UTF-8') > self::MAX_TEXT) throw new IB_Game_Exception(esc_html(sprintf('Messages can be up to %s characters.', IB_Game::fmt(self::MAX_TEXT))));
         self::rate_limit($p);
         IB_DB::check($wpdb->insert(IB_DB::t('messages'), [
             'sender_player_id' => $p->id, 'recipient_player_id' => $recipient->id, 'team_id' => 0,
@@ -51,14 +51,14 @@ class IB_Messages {
     public static function inbox($player_id, $limit = 100) {
         global $wpdb;
         return $wpdb->get_results($wpdb->prepare(
-            'SELECT * FROM ' . IB_DB::t('messages') . ' WHERE recipient_player_id = %d ORDER BY id DESC LIMIT %d', $player_id, $limit
+            'SELECT * FROM %i WHERE recipient_player_id = %d ORDER BY id DESC LIMIT %d', IB_DB::t('messages'), $player_id, $limit
         ));
     }
 
     public static function unread_count($player_id) {
         global $wpdb;
         return (int) $wpdb->get_var($wpdb->prepare(
-            'SELECT COUNT(*) FROM ' . IB_DB::t('messages') . ' WHERE recipient_player_id = %d AND is_read = 0', $player_id
+            'SELECT COUNT(*) FROM %i WHERE recipient_player_id = %d AND is_read = 0', IB_DB::t('messages'), $player_id
         ));
     }
 
@@ -85,6 +85,6 @@ class IB_Messages {
 
     public static function news($limit = 15) {
         global $wpdb;
-        return $wpdb->get_results($wpdb->prepare('SELECT * FROM ' . IB_DB::t('news') . ' ORDER BY id DESC LIMIT %d', $limit));
+        return $wpdb->get_results($wpdb->prepare('SELECT * FROM %i ORDER BY id DESC LIMIT %d', IB_DB::t('news'), $limit));
     }
 }

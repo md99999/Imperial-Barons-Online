@@ -26,14 +26,14 @@ $cmd = function ($command) {
             <td>Ports restock, planets produce, Vraxori regenerate, roaming aliens move.</td>
             <td><?php echo esc_html(get_option('ib_last_hourly', 'never')); ?></td>
             <td><?php echo esc_html($fmt_next(IB_Maintenance::HOURLY_HOOK)); ?></td>
-            <td><?php echo IB_Admin::form_open('run_maintenance'); ?><input type="hidden" name="which" value="hourly"><button class="button">Run now</button></form></td>
+            <td><?php echo wp_kses(IB_Admin::form_open('run_maintenance'), IB_Kses::allowed()); ?><input type="hidden" name="which" value="hourly"><button class="button">Run now</button></form></td>
         </tr>
         <tr>
             <td><strong>Daily</strong></td>
             <td>Turns reset, colonies grow, old news and read mail purged.</td>
             <td><?php echo esc_html(get_option('ib_last_daily', 'never')); ?></td>
             <td><?php echo esc_html($fmt_next(IB_Maintenance::DAILY_HOOK)); ?></td>
-            <td><?php echo IB_Admin::form_open('run_maintenance'); ?><input type="hidden" name="which" value="daily"><button class="button">Run now</button></form></td>
+            <td><?php echo wp_kses(IB_Admin::form_open('run_maintenance'), IB_Kses::allowed()); ?><input type="hidden" name="which" value="daily"><button class="button">Run now</button></form></td>
         </tr>
     </tbody>
 </table>

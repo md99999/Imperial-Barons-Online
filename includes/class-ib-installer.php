@@ -34,7 +34,7 @@ class IB_Installer {
         if ($from <= 0 || $from >= 9) return;
         $t = IB_DB::t('players');
         if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($t))) !== $t) return;
-        $dupes = $wpdb->get_results("SELECT p.id, p.alias_name FROM $t p JOIN $t q ON q.alias_name = p.alias_name AND q.id < p.id");
+        $dupes = $wpdb->get_results($wpdb->prepare('SELECT p.id, p.alias_name FROM %i p JOIN %i q ON q.alias_name = p.alias_name AND q.id < p.id', IB_DB::t('players'), IB_DB::t('players')));
         foreach ((array) $dupes as $d) {
             $suffix = '#' . (int) $d->id;
             $alias = IB_Names::cut($d->alias_name, 41 - strlen($suffix)) . $suffix;
@@ -53,9 +53,9 @@ class IB_Installer {
             $per = max(0, (int) IB_Settings::get('vending_per_1000'));
             if ($per) {
                 $t = IB_DB::t('planets');
-                $wpdb->query($wpdb->prepare("UPDATE $t SET vending_machines = CEIL(fighters / 1000 * %d) WHERE owner_player_id > 0 AND fighters > 0 AND vending_machines = 0", $per));
+                $wpdb->query($wpdb->prepare('UPDATE %i SET vending_machines = CEIL(fighters / 1000 * %d) WHERE owner_player_id > 0 AND fighters > 0 AND vending_machines = 0', IB_DB::t('planets'), $per));
                 $days = max(3, (int) IB_Settings::get('vending_warn_days'));
-                foreach ((array) $wpdb->get_results("SELECT * FROM $t WHERE owner_player_id > 0 AND fighters > 0 AND vending_fund = 0") as $pl) {
+                foreach ((array) $wpdb->get_results($wpdb->prepare('SELECT * FROM %i WHERE owner_player_id > 0 AND fighters > 0 AND vending_fund = 0', IB_DB::t('planets'))) as $pl) {
                     $wpdb->update($t, ['vending_fund' => IB_Planets::vending_cost($pl) * $days], ['id' => $pl->id]);
                 }
             }
@@ -63,7 +63,7 @@ class IB_Installer {
         // v7 brings smugglers' dens. A universe forged before them gets its share of dens now,
         // once; a new forge marks its own.
         if ($from > 0 && $from < 7 && get_option('ib_universe')) {
-            $any = (int) $wpdb->get_var('SELECT COUNT(*) FROM ' . IB_DB::t('ports') . ' WHERE is_smuggler = 1');
+            $any = (int) $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM %i WHERE is_smuggler = 1', IB_DB::t('ports')));
             if (!$any) {
                 $dens = IB_Ports::mark_smugglers();
                 if ($dens) {
@@ -94,7 +94,7 @@ class IB_Installer {
     public static function drop_schema() {
         global $wpdb;
         foreach (IB_DB::TABLES as $table) {
-            $wpdb->query('DROP TABLE IF EXISTS ' . IB_DB::t($table));
+            $wpdb->query($wpdb->prepare('DROP TABLE IF EXISTS %i', IB_DB::t($table)));
         }
     }
 }

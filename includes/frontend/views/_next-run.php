@@ -31,14 +31,14 @@ $ib_carrying = IB_Player::holds_used($p) > 0;
                 <tr<?php echo $run['reachable'] ? '' : ' class="ib-dim"'; ?>>
                     <td><?php echo esc_html(IB_Game::label($run['commodity'])); ?>
                         <?php if (IB_Game::is_specialist($run['commodity'])) : ?><span class="ib-special" title="Specialist good">&#9670;</span><?php endif; ?></td>
-                    <td><?php echo esc_html($run['port']->port_name); ?> <?php echo IB_UI::pattern($run['port']); ?></td>
-                    <td><?php echo IB_UI::fly_to($p, $run['port']->sector_id, $run['turns'], null, true); ?></td>
-                    <td><?php echo IB_Game::fmt($run['price']); ?></td>
-                    <td><?php echo IB_Game::fmt($run['units']); ?></td>
-                    <td><?php echo IB_Game::fmt($run['value']); ?></td>
+                    <td><?php echo esc_html($run['port']->port_name); ?> <?php echo wp_kses(IB_UI::pattern($run['port']), IB_Kses::allowed()); ?></td>
+                    <td><?php echo wp_kses(IB_UI::fly_to($p, $run['port']->sector_id, $run['turns'], null, true), IB_Kses::allowed()); ?></td>
+                    <td><?php echo esc_html(IB_Game::fmt($run['price'])); ?></td>
+                    <td><?php echo esc_html(IB_Game::fmt($run['units'])); ?></td>
+                    <td><?php echo esc_html(IB_Game::fmt($run['value'])); ?></td>
                     <td><?php echo (int) $run['turns']; ?> <span class="ib-dim ib-small">(<?php echo (int) $run['hops']; ?> warp<?php echo $run['hops'] === 1 ? '' : 's'; ?> + dock)</span></td>
                     <td><?php if ($run['reachable']) {
-                            echo IB_UI::button('fly', 'Fly & dock', ['target' => (int) $run['port']->sector_id, 'dock' => 1], 'ib-btn-small');
+                            echo wp_kses(IB_UI::button('fly', 'Fly & dock', ['target' => (int) $run['port']->sector_id, 'dock' => 1], 'ib-btn-small'), IB_Kses::allowed());
                         } else {
                             echo '<span class="ib-small ib-bad">not enough turns</span>';
                         } ?></td>
