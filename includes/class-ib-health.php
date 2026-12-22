@@ -16,11 +16,22 @@ class IB_Health {
     const SLUG = 'imperial-barons-online';
 
     /**
+     * Base64 Ed25519 public key that signs each release's checksums.json, made by tools/keygen.php.
+     * tools/build-zip.php refuses to sign unless this matches the signing key and
+     * tools/release-signing-key.pub. Empty until the first key is made.
+     *
+     * This copy only powers the wp-admin warning. Anyone who can edit the plugin's files can edit
+     * this line too, so the check that counts is tools/verify-install.php, run off the server with
+     * the public key from your own copy of the repository.
+     */
+    const RELEASE_PUBLIC_KEY = '';
+
+    /**
      * @return array list of ['level' => 'error'|'warning', 'title' => string, 'body' => string (HTML)]
      */
     public static function issues() {
         $out = [];
-        foreach ([self::check_duplicates(), self::check_git(), self::check_github(), self::check_unexpected(), self::check_folder()] as $issue) {
+        foreach ([self::check_duplicates(), self::check_git(), self::check_github(), self::check_unexpected(), self::check_folder(), self::check_integrity(), self::check_file_edit()] as $issue) {
             if ($issue) $out[] = $issue;
         }
         return $out;
@@ -252,6 +263,7 @@ class IB_Health {
         'includes/services/index.php', 'index.php', 'maintenance/', 'maintenance/README.md',
         'maintenance/bootstrap.php', 'maintenance/daily_maintenance.php',
         'maintenance/hourly_maintenance.php', 'maintenance/index.php', 'readme.txt', 'sql/',
+        'checksums.json', 'checksums.json.sig',
         'sql/index.php', 'sql/install-schema.php', 'uninstall.php',
     ];
 
@@ -331,5 +343,100 @@ class IB_Health {
                 $issue['level'] === 'error' ? 'error' : 'warning',
                 esc_html(IB_GAME_NAME), esc_html($issue['title']), wp_kses_post($issue['body']));
         }
+    }
+
+    /**
+     * Files that differ from this release's signed checksums. A tripwire, not a defence: it catches
+     * a botched upload, a stray edit or malware that does not know to look for it, while anyone who
+     * can edit the files can also edit this check. Development copies, which have no checksums, are
+     * left alone, since check_unexpected() already speaks to how they were installed.
+     */
+    private static function check_integrity() {
+        $result = self::integrity();
+        if ($result === null || !$result['problems']) return null;
+        $shown = array_slice($result['problems'], 0, 20);
+        $more = count($result['problems']) - count($shown);
+        return [
+            'level' => 'error',
+            'title' => 'Plugin files do not match the signed release',
+            'body'  => '<p>' . esc_html(IB_GAME_NAME) . ' ' . esc_html(IB_VERSION) . ' found: '
+                . implode('; ', array_map('esc_html', $shown)) . ($more > 0 ? sprintf(' and %d more', $more) : '') . '.</p>'
+                . '<p>If you did not change these files yourself, treat the site as compromised: take a fresh copy of'
+                . ' the plugin folder over SFTP and check it with <code>tools/verify-install.php</code> on your own'
+                . ' computer, then reinstall from a signed release zip and change your cPanel, SFTP and WordPress'
+                . ' administrator passwords. See "Hardening" in README.md.</p>',
+        ];
+    }
+
+    /**
+     * @param bool $fresh skip the hour-long cache
+     * @return array|null ['problems' => string[]], or null when this copy carries no checksums or no key is set
+     */
+    public static function integrity($fresh = false) {
+        if (self::RELEASE_PUBLIC_KEY === '' || !is_file(IB_PATH . 'checksums.json')) return null;
+        $key = 'ib_integrity';
+        if (!$fresh) {
+            $cached = get_transient($key);
+            if (is_array($cached) && ($cached['version'] ?? '') === IB_VERSION) return ['problems' => $cached['problems']];
+        }
+        $problems = self::integrity_problems(untrailingslashit(IB_PATH), self::RELEASE_PUBLIC_KEY);
+        set_transient($key, ['version' => IB_VERSION, 'problems' => $problems], HOUR_IN_SECONDS);
+        return ['problems' => $problems];
+    }
+
+    /**
+     * Compares the files listed in checksums.json with the folder they sit in, after checking the
+     * list's signature. Files not on the list are check_unexpected()'s job.
+     *
+     * @param string $dir        plugin folder, no trailing slash
+     * @param string $public_b64 base64 Ed25519 public key
+     * @return string[] one line per problem; empty when every listed file matches
+     */
+    public static function integrity_problems($dir, $public_b64) {
+        if (!function_exists('sodium_crypto_sign_verify_detached')) return [];   // cannot check, so do not cry wolf
+        $public = base64_decode($public_b64, true);
+        $raw = @file_get_contents($dir . '/checksums.json', false, null, 0, 1048576);
+        $sig = base64_decode(trim((string) @file_get_contents($dir . '/checksums.json.sig', false, null, 0, 1024)), true);
+        if ($public === false || strlen($public) !== SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES) return [];
+        if ($raw === false || $sig === false || strlen($sig) !== SODIUM_CRYPTO_SIGN_BYTES
+            || !sodium_crypto_sign_verify_detached($sig, $raw, $public)) {
+            return ['the checksums are missing their signature or it does not match the release key'];
+        }
+        $manifest = json_decode($raw, true, 8);
+        if (!is_array($manifest) || !is_array($manifest['files'] ?? null)) return ['the signed checksums cannot be read'];
+        $problems = [];
+        if (($manifest['version'] ?? '') !== IB_VERSION) {
+            $problems[] = sprintf('the checksums are for version %s', is_string($manifest['version'] ?? null) ? $manifest['version'] : '?');
+        }
+        foreach ($manifest['files'] as $rel => $hash) {
+            if (!is_string($rel) || !is_string($hash) || !preg_match('#^[A-Za-z0-9_.\-]+(/[A-Za-z0-9_.\-]+)*$#', $rel)
+                || preg_match('#(^|/)\.\.?(/|$)#', $rel)) {
+                $problems[] = 'the signed checksums list an invalid path';
+                continue;
+            }
+            $path = $dir . '/' . $rel;
+            if (!is_file($path)) { $problems[] = $rel . ' is missing'; continue; }
+            $actual = hash_file('sha256', $path);
+            if ($actual === false || !hash_equals($hash, $actual)) $problems[] = $rel . ' has been changed';
+        }
+        return $problems;
+    }
+
+    /**
+     * The built-in theme and plugin editors are the commonest way a stolen administrator login
+     * becomes edited PHP, this plugin's maintenance code included. Recommend switching them off.
+     */
+    private static function check_file_edit() {
+        if (defined('DISALLOW_FILE_EDIT') && DISALLOW_FILE_EDIT) return null;
+        if (defined('DISALLOW_FILE_MODS') && DISALLOW_FILE_MODS) return null;
+        return [
+            'level' => 'warning',
+            'title' => 'The WordPress file editors are switched on',
+            'body'  => '<p>Anyone who gets into an administrator account can rewrite plugin code, including the'
+                . ' game\'s scheduled maintenance, from <em>Plugins → Plugin File Editor</em>. Add this line to'
+                . ' <code>wp-config.php</code>, above "That\'s all, stop editing":</p>'
+                . '<p><code>define(\'DISALLOW_FILE_EDIT\', true);</code></p>'
+                . '<p>See "Hardening" in README.md for the rest of the recommendations.</p>',
+        ];
     }
 }

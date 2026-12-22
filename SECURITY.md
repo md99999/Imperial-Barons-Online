@@ -193,3 +193,11 @@ software is provided **as is, without warranty of any kind**. You install and ru
 risk, and the author accepts no responsibility or liability for any loss, damage or compromise
 arising from its use. Every effort is made to write it safely, but new vulnerabilities are
 discovered in software of every kind every day and no website can be guaranteed secure.
+
+## Release integrity
+
+Release zips are built with `tools/build-zip.php` and carry `checksums.json`, the SHA-256 of every
+file, signed with the maintainer's Ed25519 key. The public key is in `tools/release-signing-key.pub`
+and in `IB_Health::RELEASE_PUBLIC_KEY`; the secret key never leaves the maintainer's computer. Check
+an installed copy with `tools/verify-install.php`, ideally from a different computer than the one
+the site runs on. See "Hardening" in README.md for why that matters and what else to do.

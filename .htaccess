@@ -7,7 +7,7 @@
 # line of defence, and only Apache reads it: on nginx, use the snippet in README.md.
 
 # Repository metadata, the database schema, documentation, logs and editor leftovers.
-<FilesMatch "(?i)(^\.|\.(git|gitignore|gitattributes|sql|md|log|lock|json|ya?ml|dist|bak|swp|orig|rej)$)">
+<FilesMatch "(?i)(^\.|\.(git|gitignore|gitattributes|sql|md|log|lock|json|sig|ya?ml|dist|bak|swp|orig|rej)$)">
     <IfModule mod_authz_core.c>
         Require all denied
     </IfModule>
