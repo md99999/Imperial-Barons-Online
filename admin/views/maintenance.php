@@ -98,8 +98,9 @@ $cmd = function ($command) {
     <p>Use these if your host blocks cron from making web requests, or you want the game's jobs on their own schedule.
         Run the first <strong>hourly</strong> (cPanel: <em>Once Per Hour</em>) and the second <strong>daily</strong> at your
         site's midnight (cPanel: <em>Once Per Day</em>, then set the hour).</p>
-    <?php $cmd($php_bin . ' ' . $hourly_php); ?>
-    <?php $cmd($php_bin . ' ' . $daily_php); ?>
+    <?php $wp_root_arg = '--wp-root=' . untrailingslashit(ABSPATH); ?>
+    <?php $cmd($php_bin . ' ' . $hourly_php . ' ' . $wp_root_arg); ?>
+    <?php $cmd($php_bin . ' ' . $daily_php . ' ' . $wp_root_arg); ?>
     <p class="description">
         That is the PHP this site runs (<code><?php echo esc_html($php_bin); ?></code>). Command-line PHP is often
         <code>/usr/local/bin/php</code> on cPanel; if cron reports "command not found", ask your host for the right path
@@ -107,9 +108,17 @@ $cmd = function ($command) {
         Cron follows the <em>server's</em> clock, often UTC, while the game uses the timezone in Settings → General
         (currently <code><?php echo esc_html(wp_timezone_string()); ?></code>, where the local time is now
         <?php echo esc_html(current_time('H:i')); ?>). Choose the hour that matches your local midnight.<br>
+        The scripts refuse to run as root; cPanel runs cron jobs as your own account, which is right.<br>
         These scripts run only the game's jobs, so keep the 5-minute job as well if you can; that is what keeps
         WordPress's own tasks, such as update checks and scheduled posts, running on time.
     </p>
+
+    <h3>Protecting it from tampering</h3>
+    <p>The game's jobs run with the same rights as the rest of WordPress, so the protection that matters
+        is for the whole site: two-factor sign-in, <code>DISALLOW_FILE_EDIT</code> in <code>wp-config.php</code>,
+        and checking the plugin's files against the signed release from your own computer with
+        <code>tools/verify-install.php</code>. The <strong>Hardening</strong> section of the plugin's README.md
+        lists every recommendation in order.</p>
 
     <h3>Checking it works</h3>
     <p>After an hour or so, <strong>Last run</strong> in the table above should keep moving. Running a command by hand in a

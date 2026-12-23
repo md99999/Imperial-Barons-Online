@@ -3,7 +3,7 @@ Tags: game, space, trading, multiplayer, bbs
 Requires at least: 6.4
 Tested up to: 7.2
 Requires PHP: 8.1
-Stable tag: 1.27.0
+Stable tag: 1.28.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -32,6 +32,12 @@ The full guide to installing, running and playing the game is in README.md, whic
 Install the release zip, or one built with `git archive` or `php tools/build-zip.php`, rather than a clone or GitHub's Download ZIP. The plugin warns in wp-admin when it finds a copy installed the other way.
 
 == Changelog ==
+
+= 1.28.0 =
+* Release zips carry checksums.json, the SHA-256 of every file, signed with the developer's Ed25519 key. tools/verify-install.php checks an installed copy against it from another computer.
+* wp-admin warns when plugin files differ from the signed checksums, and when the WordPress file editors are switched on.
+* The command-line maintenance scripts refuse to run as root, take --wp-root=/path/to/wordpress, and refuse world-writable files.
+* README: a Hardening section for cPanel and other single-account hosts.
 
 = 1.27.0 =
 * Passes WordPress Plugin Check: every SQL identifier is bound with %i, all output is escaped or filtered through a fixed allowlist, game randomness uses wp_rand, and dates use UTC.

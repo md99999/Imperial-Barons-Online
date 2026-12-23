@@ -15,3 +15,7 @@ vendor/
 .phpunit.cache/
 .phpunit.result.cache
 build/
+
+# Release signing keys: only the public key, tools/release-signing-key.pub, belongs in git.
+*.key
+*.secret

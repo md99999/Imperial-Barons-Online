@@ -85,7 +85,8 @@ final class PackagingTest extends IB_Test_Case {
         if ($code !== 0 || !$out) $this->markTestSkipped('git archive unavailable');
         $archived = array_values(array_filter($out, 'strlen'));
         sort($archived);
-        $manifest = IB_Health::MANIFEST;
+        // The checksums and their signature are made by tools/build-zip.php, never committed.
+        $manifest = array_values(array_diff(IB_Health::MANIFEST, ['checksums.json', 'checksums.json.sig']));
         sort($manifest);
         $this->assertSame($manifest, $archived, 'git archive HEAD and IB_Health::MANIFEST disagree (commit first, then compare)');
     }

@@ -224,92 +224,39 @@ Two more safeguards:
 - **You can run either job at any time** from **Imperial Barons Online → Maintenance**, which also
   shows each job's last and next run.
 
-> **Tip:** the Maintenance screen prints all of the commands below with your site's real URL and
-> paths filled in, ready to copy into cPanel or a crontab.
+#### The cron job to add
 
-#### Recommended: trigger WordPress's scheduler every 5 minutes
+Add **one** cron job that calls WordPress's scheduler every 5 minutes, replacing `https://example.com`
+with your site's address:
 
-This runs *all* of your site's scheduled tasks on time, including this game's jobs, update checks and
-scheduled posts, and WordPress works out the site timezone itself. Schedule this every 5 minutes,
-replacing `https://example.com` with your site's address:
-
-```bash
-curl -s "https://example.com/wp-cron.php?doing_wp_cron" > /dev/null 2>&1
+```
+*/5 * * * * curl -s "https://example.com/wp-cron.php?doing_wp_cron" > /dev/null 2>&1
 ```
 
-Use `wget -q -O - "https://example.com/wp-cron.php?doing_wp_cron" > /dev/null 2>&1` if the host has no
-`curl`, or, where WP-CLI is installed, `cd /path/to/wordpress && wp cron event run --due-now`.
+This runs the game's hourly and daily jobs on time, along with everything else WordPress has
+scheduled (update checks, scheduled posts), and WordPress works out the site's timezone itself, so
+the daily job lands on the site's midnight whatever clock the server keeps. The **Maintenance**
+screen prints this line with your site's address filled in.
 
-#### Alternative: run the game's scripts directly
+**In cPanel:** open **Advanced → Cron Jobs**, choose **Once Per Five Minutes** under *Common
+Settings*, paste everything after the five schedule fields (`curl -s ... 2>&1`) into **Command**, and
+click **Add New Cron Job**.
 
-Use this if your host blocks cron from making web requests, or you want the game's jobs on their own
-schedule. Run the first hourly and the second once a day at your site's midnight:
+**In a crontab:** run `crontab -e` as the account that owns the WordPress files, never root, and
+paste the whole line.
 
-```bash
-php /path/to/wordpress/wp-content/plugins/imperial-barons-online/maintenance/hourly_maintenance.php
-```
-```bash
-php /path/to/wordpress/wp-content/plugins/imperial-barons-online/maintenance/daily_maintenance.php
-```
+**Managed WordPress hosts** (WP Engine, Kinsta, SiteGround and others) often run this for you
+already; check before adding your own. **Local development** needs nothing: WP-Cron runs as you
+browse, and the Maintenance screen has **Run now** buttons.
 
-These run only the game's jobs, so keep the 5-minute job as well where you can, to keep WordPress's
-own tasks running.
-
-> **Server time vs. site time:** cron schedules use the *server's* clock, which is often UTC, while
-> the game uses the timezone in **Settings → General**. For the daily script, set the hour that matches
-> your site's midnight: a US Eastern site on a UTC server would use 05:00 (04:00 in daylight saving
-> time). The 5-minute job needs no such adjustment.
-
-#### Setting it up on common hosts
-
-**cPanel** (most shared hosting):
-1. Log in to cPanel and open **Advanced → Cron Jobs**.
-2. Under **Add New Cron Job**, choose **Once Per Five Minutes** from *Common Settings*
-   (for the game's own scripts choose **Once Per Hour** and **Once Per Day** instead).
-3. Paste the command into **Command** and click **Add New Cron Job**.
-4. Paths in cPanel usually look like `/home/YOUR-CPANEL-USER/public_html/...`, and command-line PHP
-   is usually `/usr/local/bin/php`. The Maintenance screen prints both filled in for your site.
-
-**Plesk:**
-1. Open **Websites & Domains → Scheduled Tasks → Add Task**.
-2. Choose **Fetch a URL** and enter `https://example.com/wp-cron.php?doing_wp_cron`, or choose
-   **Run a PHP script** and select one of the game's maintenance scripts.
-3. Set the schedule (every 5 minutes, hourly or daily) and click **OK**.
-
-**Linux server or VPS (crontab):**
-1. Run `crontab -e` as the user that owns the WordPress files (often `www-data`:
-   `sudo crontab -u www-data -e`).
-2. Add the lines you need, then save:
-   ```
-   # every 5 minutes: runs everything WordPress has scheduled
-   */5 * * * * curl -s "https://example.com/wp-cron.php?doing_wp_cron" >/dev/null 2>&1
-
-   # optional: the game's own jobs, hourly at minute 0 and daily at 05:00 server time
-   0 * * * * /usr/bin/php /var/www/html/wp-content/plugins/imperial-barons-online/maintenance/hourly_maintenance.php >/dev/null 2>&1
-   0 5 * * * /usr/bin/php /var/www/html/wp-content/plugins/imperial-barons-online/maintenance/daily_maintenance.php >/dev/null 2>&1
-   ```
-3. Find the PHP path with `which php` and adjust the WordPress path to your install.
-
-**Windows server (Task Scheduler):**
-1. Open **Task Scheduler → Create Basic Task**.
-2. Set the trigger to **Daily**. In the task's properties, under **Triggers → Edit**, tick
-   **Repeat task every** and choose 5 minutes (or 1 hour for the game's hourly script).
-3. For the action choose **Start a program**: either `curl.exe` with arguments
-   `-s "https://example.com/wp-cron.php?doing_wp_cron"`, or `C:\path\to\php.exe` with the full path
-   to a maintenance script as the argument.
-
-**Managed WordPress hosts** (WP Engine, Kinsta, SiteGround and others) often already run a real
-cron for WordPress, or offer a switch for it. Check your host's documentation before adding your own.
-
-**Local development** (e.g. Local by Flywheel): no setup is needed. WP-Cron runs as you browse,
-and you can use the **Run now** buttons on the Maintenance screen.
+The command-line scripts in `maintenance/` are only for hosts that block cron from making web
+requests; see [maintenance/README.md](maintenance/README.md). They add no protection over the line
+above (see [Hardening](#hardening)).
 
 #### Checking that it works
 
 Open **Imperial Barons Online → Maintenance**. After an hour or so, **Last run** for the hourly
-job should keep advancing. Running a maintenance script by hand in a terminal prints what it did,
-or *"skipped: it already ran…"* if the job already ran this period, or *"already running elsewhere"*
-if another run currently holds the lock.
+job should keep advancing, and the log below it should show the runs as started by WP-Cron.
 
 The same screen keeps a **Cron Maintenance Log**: one line per job per day for the last ten days,
 showing the time the job ran, what started it (WP-Cron, *Run now by* whoever pressed the button, or
@@ -317,6 +264,107 @@ Server cron), what it did, and how many times it was started that day. Starts th
 already done are counted but never replace the run that did it, so a busy 5-minute cron shows a high
 count beside the one run that mattered. The log is kept in the `ib_cron_log` option and is removed
 when the plugin is deleted.
+
+### Hardening
+
+These recommendations are listed from most to least valuable. They are written for the common
+case of a **single cPanel account**, where PHP, the WordPress files and cron jobs all run as one
+user. On a host like that, nothing on the server is out of reach of someone who gets in as that
+user, and that includes any check you put there. So the order is: keep people out, make
+tampering harder, and run the check that counts **from another computer**.
+
+#### How the game's maintenance actually runs
+
+With the recommended cron job (`curl ... wp-cron.php?doing_wp_cron`), the hourly and daily jobs run
+**inside WordPress**, as your cPanel account, through the same PHP that serves the site. The files
+in `maintenance/` are not involved at all. So protecting the maintenance code means protecting the
+whole plugin, WordPress and everything WordPress loads, not one script. Switching the cron job to
+the CLI scripts adds no tamper protection on a single account: they run as the same user and load
+the same files.
+
+#### 1. Keep people out
+
+- **Two-factor sign-in** on cPanel, on every WordPress administrator, and on your hosting account.
+- **SSH/SFTP with keys only**, not passwords, if your host allows it; turn plain FTP off.
+- **Keep WordPress, themes and other plugins updated**, and delete the ones you do not use. A
+  vulnerable plugin is the usual way in, and once in, every plugin's files are writable.
+
+#### 2. Switch off the WordPress file editors
+
+Add to `wp-config.php`, above "That's all, stop editing":
+
+```php
+define('DISALLOW_FILE_EDIT', true);
+```
+
+This removes **Plugins → Plugin File Editor** and the theme editor, the commonest way a stolen
+administrator password becomes edited PHP. *Install health* warns until it is set.
+`define('DISALLOW_FILE_MODS', true);` goes further and also blocks installing and updating plugins
+from wp-admin; set it only if you are happy to update by uploading over SFTP.
+
+#### 3. Check the installed plugin from your own computer
+
+This is the check that counts, because it runs where an attacker on the server cannot change it.
+It needs PHP on your computer, your copy of this repository (for `tools/verify-install.php` and
+`tools/release-signing-key.pub`), and an SFTP client. With [WinSCP](https://winscp.net) on Windows,
+from the repository folder:
+
+```bat
+rmdir /s /q C:\ib-check
+winscp.com /command ^
+  "open sftp://ACCOUNT@HOST/ -privatekey=C:\keys\cpanel.ppk -hostkey=""ssh-ed25519 255 ...""" ^
+  "get /home/ACCOUNT/public_html/wp-content/plugins/imperial-barons-online C:\ib-check\" ^
+  "exit"
+php tools\verify-install.php C:\ib-check\imperial-barons-online --expect-version=1.28.0
+```
+
+Starting from an empty `C:\ib-check` each time means a file removed on the server is not still
+present in your copy. The verifier checks the signature on `checksums.json` against the public key
+on **your** side, then every file: anything changed, added, missing or linked fails, with exit
+code 1 and a list. `--expect-version` stops someone swapping in an older signed release with a
+known bug. Schedule it in Windows Task Scheduler (daily is reasonable) and have the task notify you
+on a non-zero exit.
+
+What it does not cover: WordPress core, other plugins, `mu-plugins`, `wp-config.php`, and PHP
+settings such as `auto_prepend_file` in `.user.ini` or `.htaccess`, any of which can run code
+before this plugin does. For core, compare against wordpress.org's published checksums (WP-CLI's
+`wp core verify-checksums` does this, though it runs on the server). And it detects rather than
+prevents: it tells you after the fact, and something that restores the files between your checks
+would go unseen. That is why 1 and 2 come first.
+
+#### 4. The warning in wp-admin
+
+*Install health* also compares the plugin's files with the signed checksums, hourly, and shows an
+error if they differ. Treat this as a **tripwire, not a defence**: it catches a botched upload, a
+stray edit or malware that does not know to look for it, but anyone who can edit the plugin can
+edit the check too. A clean result is never proof; the off-server check is.
+
+#### 5. File permissions
+
+Files `644`, folders `755`, `wp-config.php` `600` or `640`. On one account this mostly guards
+against mistakes, since the owner can change permissions back, but nothing should ever be
+world-writable. The CLI maintenance scripts refuse to run if they, `wp-load.php` or `wp-config.php`
+are.
+
+#### 6. If you run the CLI scripts (VPS or dedicated servers)
+
+- **Never as root.** The scripts refuse to. Run them as the account that owns the WordPress files
+  (`crontab -u www-data -e`, or `runuser -u www-data -- php ...`). A root cron job running files the
+  web account can write gives that account the whole server.
+- **Pass `--wp-root=/path/to/wordpress`**, so a `wp-load.php` planted in a folder above the plugin is
+  never the one loaded. The Maintenance screen prints the commands with it filled in.
+- Where you control the server's users you can go further: have a separate deploy user own the
+  plugin files, read-only to the web user, and run the verifier from that user's crontab before the
+  job, with the verifier and public key outside the web root:
+  `php /opt/ib/verify-install.php /var/www/html/wp-content/plugins/imperial-barons-online --pubkey-file=/opt/ib/release-signing-key.pub --quiet && runuser -u www-data -- php .../hourly_maintenance.php --wp-root=/var/www/html`
+
+#### If a check fails
+
+Assume the site is compromised until you know otherwise. Put the site into maintenance mode, keep a
+copy of the changed files for investigation, reinstall the plugin from a signed release zip, check
+WordPress core and the other plugins, and change the cPanel, SFTP, database and WordPress
+administrator passwords. Report anything that looks like a flaw in the game itself as described in
+[SECURITY.md](SECURITY.md).
 
 ### Installing from the repository
 
@@ -362,9 +410,43 @@ at all, and the table schema lives in a PHP file for the same reason, so it cann
 There is no build step: no compiler, no bundler, no dependencies to install. The plugin is the
 source, and there are three ways to package it.
 
+#### Signed release zips
+
+Every published release is built with `tools/build-zip.php` and signed. The zip carries
+`checksums.json`, the SHA-256 of every file in it, and `checksums.json.sig`, an Ed25519 signature
+over that list. `tools/verify-install.php` checks an installed copy against them, and the plugin's
+*Install health* panel warns in wp-admin when they disagree (see [Hardening](#hardening)).
+
+**One-time setup, on the maintainer's own computer:**
+
+```bash
+php tools/keygen.php C:\keys\ib-release.key
+```
+
+That writes the secret key, readable only by you, and prints the public key. Put the public key in
+`tools/release-signing-key.pub` and in `IB_Health::RELEASE_PUBLIC_KEY` in
+`includes/class-ib-health.php`, and commit both. The script refuses to write a key inside the
+repository, and `.gitignore` ignores `*.key`.
+
+**The secret key never goes to the server, GitHub, a synced folder or a shared drive.** Whoever has
+it can sign a tampered release that every check accepts. Keep an offline backup; if it is lost,
+make a new pair, commit the new public key, and sign the next release with it.
+
+**Each release:**
+
+```bash
+php tools/build-zip.php --key=C:\keys\ib-release.key
+```
+
+The build refuses to sign unless the key matches both committed copies of the public key, and
+refuses to build at all without `--key` (or the `IB_SIGNING_KEY` environment variable holding the
+key's path) unless you pass `--unsigned` for a development build. An unsigned build still carries
+`checksums.json` but no signature, so the verifier rejects it: never publish one.
+
 #### Building it with git
 
-To produce the same zip that is published for a release, from a clone of the repository:
+`git archive` gives an **unsigned** zip with no checksums, which suits testing but not a release.
+From a clone of the repository:
 
 ```bash
 git archive --format=zip --prefix=imperial-barons-online/ -o imperial-barons-online.zip HEAD
@@ -382,15 +464,15 @@ If git is not installed, or you are on Windows without a `zip` command, `tools/b
 the same job with nothing but PHP:
 
 ```bash
-php tools/build-zip.php
+php tools/build-zip.php --unsigned
 ```
 
-That writes `imperial-barons-online-<version>.zip` next to the plugin folder, taking the version
+(use `--key=FILE` instead for a release, as above). That writes `imperial-barons-online-<version>.zip` next to the plugin folder, taking the version
 from the plugin header, and prints the path, the file count and the size. Pass a path to put it
 somewhere else:
 
 ```bash
-php tools/build-zip.php /path/to/imperial-barons-online.zip
+php tools/build-zip.php --unsigned /path/to/imperial-barons-online.zip
 ```
 
 It needs PHP's `zip` extension, which is standard on hosting but is sometimes switched off in a
@@ -398,7 +480,8 @@ command-line PHP on Windows; the script says so plainly and stops if it is missi
 **working tree**, uncommitted edits included, which is the difference from `git archive` — useful
 while testing a change, and worth remembering when cutting a release. It skips `.git`, `.github`,
 `.gitignore`, `.gitattributes`, `tools/`, `node_modules`, `vendor`, editor leftovers and any zips
-or logs lying about, and it produces the same file list as the `git archive` command above.
+or logs lying about, and it produces the same file list as the `git archive` command above plus
+`checksums.json` (and `checksums.json.sig` when signed).
 
 The script refuses to run over the web, as do the maintenance scripts, and `tools/` is left out of
 both builds, so it never reaches an installed site.
